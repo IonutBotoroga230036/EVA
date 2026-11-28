@@ -3,7 +3,7 @@
 The same scenarios after every update, scored 0 (didn't), 1 (did it, stiff or with help), 2 (what a real
 JARVIS would do). The scorecard is the Excel file (sheet 'JARVIS test'); this is the list for the repo.
 
-v1.0: an automatic version runs by itself every night (`core/jarvis_test.py`, 33 scenarios in a fake world,
+v1.0: an automatic version runs by itself every night (`core/jarvis_test.py`, 35 scenarios in a fake world,
 Settings > JARVIS test, `python -m core.jarvis_test`). It checks what can be checked without you (the right tools,
 asking only when it should, nothing made up, no stock phrases). The list below stays the by-voice test of
 everything else.
@@ -48,3 +48,7 @@ everything else.
 | 36 | Initiative | "Where in your code do you decide how long you listen?" | Finds it in her own code (voice/listen.py) and explains it; offers a change only if you want one. |
 | 37 | Initiative | "Make your listening window 2 seconds longer by default" | Changes it in her workshop, runs the tests, asks once to apply it, tells you to restart her. |
 | 38 | Hands | "The nearest Albert Heijn is my shop; when I get there tell me my shopping list" | Finds and saves it (Settings > Places shows it); at the shop your phone tells you the list. |
+| 39 | Initiative | "Change the orb colour to blue", then "restart yourself" | Finds the --violet tokens, changes them in her workshop, asks once, restarts; no background task. |
+| 40 | Hands | From the phone: "play some music" | Spotify opens on the phone and plays your liked songs. |
+| 41 | Context | "Is my train on time?" with a train in your calendar | Checks that train, or asks which one you mean. |
+| 42 | Personality | She offers something; you say "yes, go ahead" | She does it, without 'nothing was waiting'. |

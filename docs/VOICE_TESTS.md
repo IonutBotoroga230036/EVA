@@ -483,3 +483,20 @@ First: `ollama pull qwen3.5:4b`, restart, and check the start-up has no `BRAIN: 
 | 32.12 | "The nearest Albert Heijn is my shop. When I get there tell me my shopping list." | Settings > Places shows it; at the shop your phone says the list | `PLACES: arrive shop` |
 | 32.13 | "Do you know where I am?" | Home (your saved "house"), no ringing | `TOOL where_am_i` |
 | 32.14 | Settings on a narrow window | Every tab visible | |
+
+## 33. v1.3: faster, cheaper, only what you said, the phone
+
+| # | Do / say | Expect | Log |
+|---|---|---|---|
+| 33.1 | Any question | `TIMING:` gone or under 1 s; first sound around 3 to 5 s | `ECHO: first sound` |
+| 33.2 | Talk to her, pause | A rising beep when she starts listening, a falling one when she stops | |
+| 33.3 | "Lights on" | Ends quickly after you stop | |
+| 33.4 | "Restart yourself" | A new console window, the page reloads, she's back | `RESTART:` |
+| 33.5 | "Change the orb colour to blue" | She finds the --violet tokens, workshop, asks once, restarts | `CODE:` lines, no `AGENT: task` |
+| 33.6 | From the phone: "play some music" | Spotify opens on the phone and plays your liked songs (after the app rebuild) | `TOOL spotify_play` |
+| 33.7 | From the phone: "play music on my computer" | It plays on the PC | |
+| 33.8 | "Is my train on time?" with a train in your calendar | That train, or she asks which | `TOOL train_times` |
+| 33.9 | At Centraal: "nearest Albert Heijn is my shop" / "...near my home" | Measured from Centraal / from home | `TOOL place_save` |
+| 33.10 | She offers something, you say "yes, go ahead" | She does it | |
+| 33.11 | Two windows open (PC + phone), a calendar reminder | Spoken once | `EVA (proactive)` once, `EVA (shown)` once |
+| 33.12 | Out of the house, after an answer | A shorter listening window | `opened a 6s listening window` |

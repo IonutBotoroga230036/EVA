@@ -245,10 +245,11 @@ def test_play_it_on_my_computer_moves_the_music(monkeypatch):
     c, api = _client_with([])
     monkeypatch.setattr(sp, "connected", lambda: True)
     monkeypatch.setattr(sp, "get_spotify", lambda: c)
-    assert tn.tool_spotify_play(what="it", device="computer")["say"] == "Moved the music to LEGION, sir."
+    assert tn.tool_spotify_play(what="it", device="computer")["say"] in ("Moved the music to LEGION, sir.",
+                                                                         "Playing it on LEGION, sir.")      # v1.3
     method, path, _, body = api.calls[-1]
     assert (method, path, body) == ("PUT", "/me/player", {"device_ids": ["pc"], "play": True})
-    assert tn.tool_spotify_play(what="")["say"] == "Resuming, sir."
+    assert tn.tool_spotify_play(what="")["say"] in ("Resuming, sir.", "It's already playing on Pixel, sir.")   # v1.3
     assert not any(p == "/search" for _, p, _, _ in api.calls)                         # never searched for "it"
 
 

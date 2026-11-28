@@ -62,6 +62,10 @@ def ideal(transcript, tools):
             return Step(text="Saved the Albert Heijn as your shop; I'll read your list when you get there.")
         if "my_console" in done:
             return Step(text="It failed because the cv2 module wasn't installed.")
+        if "restart_me" in done:
+            return Step(text="Restarting now, sir.")
+        if "code_import" in done:
+            return Step(text="It's in my workshop; shall I apply it?")
         if "code_find" in done:
             return Step(text="In voice/listen.py: max_pause_secs, the longest pause before I stop listening.")
         if "where_am_i" in done:
@@ -75,6 +79,10 @@ def ideal(transcript, tools):
         if "he said no" in situation.lower() or "never mind" in t:
             return Step(text="Okay, I'll leave it.")
         return Step(text="Sent, sir.")
+    if "restart yourself" in t:
+        return _c("restart_me")
+    if "eva_new.html" in t:
+        return _c("code_import", src="eva_new.html", path="interfaces/web/eva.html", why="room colours")
     if "embarrassed" in t:
         return _c("memoir_add", text=text)
     if "install opencv" in t:
@@ -151,7 +159,7 @@ def test_every_scenario_passes_with_an_ideal_brain(monkeypatch):
     d = asyncio.run(jt.run_all(None, make, "ideal"))
     failed = {r["id"]: r["problems"] for r in d["results"] if not r["passed"]}
     assert not failed, failed
-    assert d["total"] == len(jt.scenarios()) >= 33 and d["score"] == 100
+    assert d["total"] == len(jt.scenarios()) >= 35 and d["score"] == 100
 
 
 def test_a_lazy_brain_fails_the_right_checks():

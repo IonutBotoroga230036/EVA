@@ -112,8 +112,9 @@ def is_hint_echo(text: str, hints: str) -> bool:
     return (hits >= 3 and hits / len(words) >= 0.6) or (commas >= 2 and hits / len(words) >= 0.5)
 
 
-def hint_words(vocab_text: str, extra: tuple[str, ...] = ("Eva",)) -> str:
-    """Vocabulary terms (not their misheard aliases) as a Whisper hotword string."""
+def hint_words(vocab_text: str, extra: tuple[str, ...] = ("Eva",), limit: int = 15) -> str:
+    """Vocabulary terms (not their misheard aliases) as a Whisper hotword string. v1.3: at most 15 (on noise Whisper
+    reads the hint list back: "Radboud University, Nijmegen, Breda, Tilburg, Deloitte...", dozens a day)."""
     from core.vocab import parse_vocabulary
     terms = [t for t, _ in parse_vocabulary(vocab_text or "")]
     seen, out = set(), []
@@ -122,7 +123,7 @@ def hint_words(vocab_text: str, extra: tuple[str, ...] = ("Eva",)) -> str:
         if k not in seen:
             seen.add(k)
             out.append(t)
-    return ", ".join(out)
+    return ", ".join(out[:limit])
 
 
 def add_nvidia_dll_dirs() -> list[str]:

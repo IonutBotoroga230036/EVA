@@ -42,6 +42,7 @@ TELL = {  # changes in his own space, mostly undoable
     "send_to_phone", "set_brain_mode", "use_computer", "change_setting", "undo", "make_skill", "run_skill",
     "schedule_later", "memoir_start", "memoir_stop", "memoir_pause", "memoir_add",
     "install_package", "code_change", "code_test", "code_reset", "place_action", "place_save",   # v1.2
+    "code_import", "copy_my_file", "restart_me",                                                 # v1.3
 }
 _SENDS = re.compile(r"(?:^|_)(?:send|reply|post|publish|tweet|dm|message|mail|email|whatsapp|telegram|sms|invite|share)"
                     r"(?:_|$)", re.I)

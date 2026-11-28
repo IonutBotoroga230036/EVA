@@ -48,6 +48,7 @@ FIELDS: list[tuple[str, list[tuple]]] = [
          {"min": 2, "max": 30, "step": 1}),
         ("voice.pipeline.max_utterance_secs", "Longest you can talk in one go (seconds)", "number",
          {"min": 10, "max": 300, "step": 10}),
+        ("voice.beeps", "Beep when she starts and stops listening", "bool", {}),
     ]),
     ("Biography", [
         ("memoir.patience_secs", "While recording a story, pauses up to (seconds)", "number",

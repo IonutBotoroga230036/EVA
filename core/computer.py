@@ -84,7 +84,7 @@ def _keys(text: str) -> list[str]:
     return out
 
 
-JPEG_QUALITY = 72
+JPEG_QUALITY = 60                     # v1.3: 72 -> 60, smaller task requests, still readable
 
 
 def jpeg_block(img) -> dict:

@@ -450,19 +450,61 @@ def tool_web_read(url: str = "", find: str = "", **_):
         return {"result": json.dumps({"error": f"couldn't read it ({type(e).__name__})", "url": url})}
 
 
+def asked_from() -> str:
+    """v1.3: 'phone' when he's talking through the phone app, else 'computer'."""
+    try:
+        from core import device as _dv
+        here = _dv.CURRENT.get()
+        return "phone" if here is not None and (getattr(here, "device_caps", None) or ()) else "computer"
+    except Exception:
+        return "computer"
+
+
+def _open_spotify(target: str) -> bool:
+    """Open the Spotify app on the PC or the phone, so it shows up as a device. False: it couldn't."""
+    if target in ("phone", "mobile"):
+        from core import device as _dv
+        out = _dv._ask("open", "open_uri", {"uri": "spotify:"})
+        if not out.get("ok"):
+            logger.info(f"SPOTIFY: couldn't open Spotify on the phone ({out.get('error')})")
+        return bool(out.get("ok"))
+    try:
+        return bool(webbrowser.open("spotify:"))
+    except Exception:
+        return False
+
+
 def tool_spotify_play(what: str = "", device: str = "", **_):
     what = (what or "").strip()
     from core import spotify as sp
     if sp.connected():
         try:
-            if re.fullmatch(r"(?:it|this|that|the music|music|this song|the song|resume|continue)?", what, re.I):
-                if device:                                   # "play it on my computer": move, don't search
-                    name = sp.get_spotify().transfer(device)
-                    return {"result": json.dumps({"moved_to": name}), "say": f"Moved the music to {name}, sir."}
-                sp.get_spotify().control("resume")
-                return {"result": json.dumps({"resumed": True}), "say": "Resuming, sir."}
-            out = sp.get_spotify().play(what, device)
-            where = f" on {out['device']}" if device else ""
+            client = sp.get_spotify()
+            target = device or asked_from()         # v1.3: the device he asked from, unless he names another
+            generic = re.fullmatch(r"(?:some |any |a bit of |my )?(?:music|songs?|something|tunes)?", what, re.I)
+            kind = "smartphone" if target in ("phone", "mobile") else "computer"
+            if re.fullmatch(r"(?:it|this|that|the music|this song|the song|resume|continue)", what, re.I) or generic:
+                now = {}
+                try:
+                    now = client.now_playing()
+                except Exception:
+                    pass
+                if now.get("title") and now.get("device"):
+                    if now.get("device_type") == kind or (not device and target == "computer"
+                                                            and now.get("device_type") not in ("smartphone",)):
+                        if not now.get("is_playing"):
+                            client.control("resume")
+                        return {"result": json.dumps({"resumed": now["title"], "device": now["device"]}),
+                                "say": "Resuming, sir." if not now.get("is_playing") else
+                                f"It's already playing on {now['device']}, sir."}
+                    dev = client.ensure_device(target, _open_spotify)     # move what he was listening to
+                    name = client.move_to(dev)
+                    return {"result": json.dumps({"moved_to": name, "song": now["title"]}),
+                            "say": f"Playing it on {name}, sir."}
+                what = "my music"                            # nothing to resume: his liked songs, where he asked
+            dev = client.ensure_device(target, _open_spotify)
+            out = client.play_on(what or "my music", dev)
+            where = f" on {out['device']}" if device or target == "phone" else ""
             return {"result": json.dumps(out), "widget": {"kind": "nowplaying", "what": out["label"]},
                     "say": f"Playing {out['label']}{where}, sir."}
         except sp.PremiumRequired:
@@ -1042,6 +1084,16 @@ REGISTRY.update(_selfcode.FUNCTIONS)
 REGISTRY.update(_console.FUNCTIONS)
 ACTION_TOOLS |= _selfcode.ACTIONS
 CONFIRM_TOOLS.update({"code_apply": _selfcode.describe_apply})
+
+# ---------------------------------------------------------------- v1.3: restarting herself; acks for slow work
+from core.one import restart as _restart  # noqa: E402
+
+TOOL_SCHEMAS += _restart.SCHEMAS
+REGISTRY.update(_restart.FUNCTIONS)
+ACTION_TOOLS |= _restart.ACTIONS
+ACK_PHRASES.update({"task_start": "Setting that up, sir.", "code_test": "Running my tests, sir.",
+                    "run_my_script": "Running it now, sir.", "install_package": "Installing it, sir.",
+                    "code_find": "Looking in my code, sir.", "my_console": "Checking my console, sir."})
 
 # ---------------------------------------------------------------- v1.1: his biography
 from core import memoir as _memoir  # noqa: E402

@@ -1916,6 +1916,21 @@ function storyCue() {                         // one soft low note: "got that pa
     o.connect(g); g.connect(cueCtx.destination); o.start(t); o.stop(t + 0.32);
   } catch (_) {}
 }
+// v1.3: a short rising beep when she starts listening, a falling one when she stops (Settings > Listening > Beeps)
+let lastCue = { dir: '', t: 0 };
+function listenCue(dir) {
+  try {
+    if (window.EVA_BEEPS === false || isSpeaking()) return;
+    const now = Date.now(); if (lastCue.dir === dir && now - lastCue.t < 1500) return;
+    lastCue = { dir, t: now };
+    cueCtx = cueCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const t = cueCtx.currentTime, o = cueCtx.createOscillator(), g = cueCtx.createGain();
+    const [a, b] = dir === 'up' ? [660, 990] : [880, 520];
+    o.type = 'sine'; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + 0.12);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    o.connect(g); g.connect(cueCtx.destination); o.start(t); o.stop(t + 0.18);
+  } catch (_) {}
+}
 function thinkCue() {
   try {
     if (isSpeaking()) return;
@@ -2077,7 +2092,7 @@ function handle(ev) {
       caption(ev.text); break;
     case 'stt': onStt(ev); break;
     case 'listen': onListen(ev); break;
-    case 'wake': caption(ev.text || 'Yes, sir?'); playWake(); micTouch(); break;
+    case 'wake': caption(ev.text || 'Yes, sir?'); playWake(); micTouch(); setTimeout(() => listenCue('up'), 700); break;
     case 'barge_in':
       if (ev.stage === 'duck') duck(true);
       else if (ev.stage === 'resume') duck(false);
@@ -2219,14 +2234,14 @@ function micTouch() {                                          // tap mode: free
   if (!wakeMode) MIC.idle = setTimeout(() => { if (!wakeMode && state === 'idle') micRelease(); else micTouch(); }, 30000);
 }
 function sendCtl(msg) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(msg)); }
-function armServer(ms, hint) { sendCtl({ type: 'listen', arm: ms }); setState('listening'); E.setHint(hint || "I'm listening..."); micTouch(); }
+function armServer(ms, hint) { sendCtl({ type: 'listen', arm: ms }); setState('listening'); E.setHint(hint || "I'm listening..."); micTouch(); listenCue('up'); }
 async function tapServer() {
   if (micBlocked()) return;
   if (await micStart()) armServer(8000, 'Listening...');
   else { idleHint(); listen(0); }
 }
 function onStt(ev) {
-  if (window.EvaNative) sendCtl({ type: 'device', kind: 'android', caps: ['alarm', 'timer', 'reply', 'volume', 'record', 'ring'] });   // v0.3 9c; reply = messages (v0.3.2)
+  if (window.EvaNative) sendCtl({ type: 'device', kind: 'android', caps: ['alarm', 'timer', 'reply', 'volume', 'record', 'ring', 'open'] });   // v0.3 9c; reply = messages (v0.3.2)
   sttMode = ev.engine === 'server' ? 'server' : 'browser'; sttReason = ev.reason || '';
   if (sttMode === 'server') {
     if (wakeMode) { stopListening(); micStart().then(ok => { if (ok) sendCtl({ type: 'listen', wake: true }); else startWake(); }); }
@@ -2240,8 +2255,9 @@ function onStt(ev) {
 function onListen(ev) {                                     // v1.2: the words say exactly where she is
   if (ev.state === 'speech') { setState('listening'); E.setHint(root.classList.contains('story-on') ? 'Recording your story...' : 'Hearing you...'); micTouch(); }
   else if (ev.state === 'pause') { if (state === 'listening') E.setHint('Still listening, take your time...'); }
-  else if (ev.state === 'end') { setState('thinking'); E.setLevel(null); E.setHint(root.classList.contains('story-on') ? 'Writing that part down...' : 'Got it. Thinking...'); }
+  else if (ev.state === 'end') { setState('thinking'); E.setLevel(null); E.setHint(root.classList.contains('story-on') ? 'Writing that part down...' : 'Got it. Thinking...'); if (!root.classList.contains('story-on')) listenCue('down'); }
   else if (ev.state === 'noise' || ev.state === 'timeout') {
+    if (state === 'listening') listenCue('down');
     if (state === 'listening' || state === 'thinking') { setState('idle'); E.setLevel(null); idleHint(); }
   }
 }
@@ -2483,6 +2499,11 @@ function rtOpen() { return document.getElementById('eva') && document.getElement
 async function refreshStatus() {
   try {
     const s = await (await fetch('/api/status')).json();
+    window.EVA_BEEPS = s.beeps !== false;
+    if (s.boot) {                                              // v1.3: she restarted: load her new window
+      if (window.EVA_BOOT && window.EVA_BOOT !== s.boot) { location.reload(); return; }
+      window.EVA_BOOT = s.boot;
+    }
     E.setStatus({
       voice: { name: s.voice === 'kokoro' ? 'Kokoro' : 'Browser voice',
         detail: (s.voice === 'kokoro' ? 'local' : 'fallback') + (sttMode === 'server' ? ' · hears you locally' : ' · browser listening') },

@@ -57,6 +57,9 @@ class ListenConfig:
     barge_in_secs: float = 0.6          # sustained speech needed to stop her mid-sentence
     command_window_secs: float = 8.0    # after "Eva" alone, or a tap on the mic
     echo_secs: float = 20.0             # how long her own words count as possible echo
+    tail_mute_secs: float = 0.8         # v1.3: phone media mode: no new utterance starts this soon after her voice
+    short_ms: int = 1800                # v1.3: a short command (under 1.8 s of speech) ...
+    short_patience_secs: float = 0.25   # ... waits only this long after Smart Turn says he's done
     echo_tail_secs: float = 2.0         # v1.2: speech starting later than this after her voice stopped may be him
                                         # (v1.2.2: only short phrases; 5+ of her own words in order are always echo)
     wake_words: tuple[str, ...] = ("eva", "eve", "ava", "iva", "evah")
@@ -75,7 +78,7 @@ class ListenConfig:
             if key in cfg:
                 setattr(c, key, int(cfg[key]))
         for key in ("max_utterance_secs", "max_pause_secs", "barge_in_secs", "command_window_secs", "echo_secs",
-                    "patience_secs", "carry_secs"):
+                    "patience_secs", "carry_secs", "tail_mute_secs", "short_patience_secs"):
             if key in cfg:
                 setattr(c, key, float(cfg[key]))
         if "barge_in" in cfg:
@@ -295,6 +298,9 @@ class Listener:
         silence_done = self.turn.append(chunk, speaking)
         utt = self._utt
 
+        if (speaking and not was and utt is None and self.barge_mode == "wake" and not self.speaking
+                and self._speak_known and now - self._quiet_since < self.cfg.tail_mute_secs):
+            speaking = False         # v1.3: the phone (no echo cancelling): the end of her voice is still arriving
         if speaking and not was and utt is None:                      # a new utterance begins
             self._refresh()
             utt = self._utt = _Utterance(started=now, chunks=list(self._ring))
@@ -332,6 +338,8 @@ class Listener:
                 utt.ending_at = 0.0
             if was and not speaking:                                  # VAD heard them stop
                 if await self.turn.analyze():
+                    if patience > 0 and utt.speech_ms < self.cfg.short_ms and not self._over:
+                        patience = min(patience, self.cfg.short_patience_secs)    # v1.3: "lights on" ends sooner
                     if patience > 0:
                         utt.ending_at = now + patience
                     else:

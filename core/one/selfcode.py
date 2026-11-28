@@ -170,6 +170,28 @@ def change(path: str, old: str, new: str, why: str = "") -> dict:
     return {"ok": True, "changed": p.relative_to(ws).as_posix(), "why": why}
 
 
+def import_file(src: str, path: str, why: str = "") -> dict:
+    """v1.3: a file she made in her folder becomes part of her code, in the workshop (then code_test, code_apply).
+    Nov 28: a computer task (EUR 0.39) copied eva_new.html over eva.html by hand."""
+    from core.one import files
+    w = ensure_workshop()
+    if w.get("error"):
+        return w
+    s_ = files.inside(src) or files.by_name(src)
+    if not s_ or not s_.is_file():
+        return {"error": f"{src} isn't a file in your folder"}
+    ws = workshop()
+    p = _resolve(ws, path)
+    if not p:
+        return {"error": f"{path} is private or outside your code"}
+    if p.suffix.lower() not in SOURCE:
+        return {"error": "only source files (code, settings, docs) can go into your code"}
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_bytes(s_.read_bytes())
+    logger.info(f"CODE: {s_.name} -> {p.relative_to(ws).as_posix()} in her workshop ({why[:80]})")
+    return {"ok": True, "changed": p.relative_to(ws).as_posix(), "from": str(s_), "why": why}
+
+
 def diff() -> dict:
     ws = workshop()
     if not (ws / ".git").exists():
@@ -254,6 +276,12 @@ def tool_code_change(path: str = "", old: str = "", new: str = "", why: str = ""
                                          "after": why[:120]}]} if out.get("ok") else {})}
 
 
+def tool_code_import(src: str = "", path: str = "", why: str = "", **_):
+    out = import_file(src, path, why)
+    return {**_r(out), **({"changes": [{"what": f"workshop: {out['changed']}", "before": "", "after": why[:120]}]}
+                          if out.get("ok") else {})}
+
+
 def tool_code_diff(**_):
     return _r(diff())
 
@@ -292,6 +320,13 @@ SCHEMAS = [
             "path": {"type": "string"}, "old": {"type": "string"}, "new": {"type": "string"},
             "why": {"type": "string"}}, "required": ["path", "new", "why"]}}},
     {"type": "function", "function": {
+        "name": "code_import", "description": "Put a file from your folder (something you or a task made) into your "
+                                              "code IN YOUR WORKSHOP, at path (e.g. interfaces/web/eva.html); then "
+                                              "code_test and code_apply. Never a computer task for this.",
+        "parameters": {"type": "object", "properties": {
+            "src": {"type": "string"}, "path": {"type": "string"}, "why": {"type": "string"}},
+            "required": ["src", "path", "why"]}}},
+    {"type": "function", "function": {
         "name": "code_diff", "description": "What you changed in your workshop so far.",
         "parameters": {"type": "object", "properties": {}}}},
     {"type": "function", "function": {
@@ -307,6 +342,7 @@ SCHEMAS = [
         "parameters": {"type": "object", "properties": {}}}},
 ]
 FUNCTIONS = {"code_find": tool_code_find, "code_read": tool_code_read, "code_change": tool_code_change,
+             "code_import": tool_code_import,
              "code_diff": tool_code_diff, "code_test": tool_code_test, "code_apply": tool_code_apply,
              "code_reset": tool_code_reset}
-ACTIONS = {"code_change", "code_apply", "code_reset", "code_test"}
+ACTIONS = {"code_change", "code_apply", "code_reset", "code_test", "code_import"}

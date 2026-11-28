@@ -28,7 +28,8 @@ DEFAULTS: dict[str, Any] = {
     "local_think": True,                   # thinking steps on the local model (slower, better)
     "local_tools": 22,                     # tools shown to the local model each turn (it can ask for more)
     "local_ctx": 12288,
-    "local_timeout_s": 150,                # the whole local attempt; then the cloud takes over (local_first)
+    "local_timeout_s": 25,                 # local_first: the local attempt gets this long, then Claude takes over
+                                           # (v1.3.1: was 150 s; on Nov 29 local answers took 30 to 104 s)
     "cloud_model": "claude-haiku-5-5",
     "hard_model": "claude-sonnet-5-5",
     "cloud_effort": "low",

@@ -233,7 +233,10 @@ SCHEMAS = [
         "name": "task_start",
         "description": ("Take on a BIG job that needs several steps, research, files or programs and takes a while: "
                         "designing something (a 3D-printable part, a logo), researching and comparing, planning a "
-                        "trip or a project, writing a document, building a small app. Not for one quick action."),
+                        "trip or a project, writing a document, building a small app. Not for one quick action. "
+                        "A task costs real money (a stronger model, screenshots): never use one to change your own "
+                        "code (code_change, code_import, code_apply), copy files (copy_my_file), restart yourself "
+                        "(restart_me), run a script (run_my_script) or install packages (install_package)."),
         "parameters": {"type": "object", "properties": {
             "goal": {"type": "string", "description": "The job in the user's words, with every detail they gave."},
             "budget_euros": {"type": "number", "description": "Only if the user names a budget."},

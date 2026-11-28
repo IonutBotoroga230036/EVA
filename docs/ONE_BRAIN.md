@@ -152,3 +152,46 @@ audio passed as his. Now five or more of her recent words in the same order are 
 two misheard; only a short phrase of hers ("that's the end") counts as his when it starts 2 s or more after her voice
 stopped. Her last 40 sentences count while she speaks and for 20 s after (before: the last 4, so a long answer's
 first sentences were forgotten before they finished playing).
+
+## v1.3 (28 Nov, late): faster, cheaper, only what he said, the phone
+
+From his evening logs: EUR 1.80, of which EUR 1.52 went to background tasks doing jobs she could do herself
+(copying eva_new.html over eva.html: EUR 0.39; a restart task that never restarted: EUR 0.55). Her own turns cost
+about 0.2 cents each.
+
+- **Speed.** Ollama is reached at 127.0.0.1, not "localhost" (Windows tried IPv6 first: about 2 s per new
+  connection, twice before every answer); the embedder keeps one connection; the same sentence is embedded once
+  per turn; with Claude thinking, the local model isn't loaded at start (GPU room for Whisper and memory). Haiku is
+  asked again after about 5 to 7 s without a first byte (it waited 11.6 s; every retry answered in 1 to 2 s).
+  Slow tools say a short line ("Checking the weather, sir.") after about 1.5 s when she hasn't spoken yet. Short
+  commands (under 1.8 s of speech) end after 0.25 s instead of the full patience. `TIMING:` shows the rest.
+- **Cheaper.** restart_me (a helper process waits for the ports, starts the server in a new console; every open
+  window reloads when /api/status "boot" changes), code_import (a file from her folder into her workshop, then
+  code_apply), copy_my_file (inside her folder). task_start says plainly it's not for any of that. Tasks send 2
+  screenshots instead of 3, JPEG quality 60. Her prompt has a map of her own code (the window is
+  interfaces/web/eva.html, the orb's colours are the --violet tokens).
+- **Only what he said.** "Yes, go ahead" right after her offer does what she offered. Open things (the numpy clash,
+  the desk screen) only when he asks or it's about what he said. Missing details (which train, which list, which
+  device): worked out from what she knows and said, or one short question; train_times says when it used his usual
+  route. "Tell me the time and I'll set it" is an offer; a gerund only promises at the start of a sentence
+  ("checking my response time" isn't a promise); stripping never cuts "6 p.m. one" in half.
+- **Places.** place_save measures from where he is, unless he says near home or gives an address ("near my
+  home" in the request counts).
+- **Spotify.** It plays on the device he asked from (the phone app, or the PC), unless he names one ("on my
+  computer"). "Some music" with nothing to resume plays his liked songs; music paused elsewhere moves to where he
+  asked. If Spotify isn't running there, she opens it (PC: the Spotify app; phone: the app's new open_uri action,
+  so the app needs a rebuild) and waits up to 10 s for it.
+- **The phone.** Beeps when she starts and stops listening (Settings > Listening > Beeps). After her voice stops,
+  the phone's mic can't start a turn for 0.8 s (her last sentence still arriving). Away from home the follow-up
+  window is 6 s instead of 12. The hands-free service checks in every 40 s by day, 2 minutes at night, 10 s after
+  something was waiting (was 20 s always). Whisper gets at most 15 hint words. A recording without "Eva" in it is
+  not run as a command ("ZippZapp"). Proactive lines are spoken in one window, the one he talked to last.
+- Chat titles: room for Haiku's answer, and his first words when there's none.
+- The JARVIS test: 35 scenarios (restart_herself, file_into_her_code).
+
+v1.3.1 (29 Nov, 00:30 log): the brain switch in the window (local / auto / cloud) now sets who thinks for the one
+brain too (it kept the "local only" he had said by voice, so "auto" did nothing and local answers took 30 to 104 s).
+local_first hands over to Claude after 25 s (was 150 s). Memory notes after a turn use her own local model with
+thinking off, so only one local model sits in the GPU (qwen2.5:3b was half on the CPU next to qwen3.5:4b). A phone
+recording without "Eva" in it still runs when it's a real request of three words or more (its "Hey Eva" fell
+before the recording); a word or two ("ZippZapp") still only opens listening.

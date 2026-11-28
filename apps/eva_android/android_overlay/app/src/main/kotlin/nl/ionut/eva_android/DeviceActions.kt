@@ -42,10 +42,22 @@ object DeviceActions {
             }
             "ring_phone" -> PhoneRinger.start(ctx, (args["seconds"] as? Number)?.toInt() ?: 45)   // Nov 23: find my phone
             "stop_ring" -> PhoneRinger.stop(ctx)
+            "open_uri" -> {                                            // v1.3: open Spotify (or a web page) here
+                val uri = args["uri"]?.toString() ?: ""
+                if (!(uri.startsWith("spotify:") || uri.startsWith("https://"))) {
+                    mapOf("ok" to false, "error" to "only spotify: and https: links")
+                } else {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(uri)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    })
+                    mapOf("ok" to true)
+                }
+            }
             else -> mapOf("ok" to false, "error" to "unknown action $action")
         }
     } catch (e: ActivityNotFoundException) {
-        mapOf("ok" to false, "error" to "no clock app on this phone handles it")
+        mapOf("ok" to false, "error" to (if (action == "open_uri") "that app isn't installed on this phone"
+                                          else "no clock app on this phone handles it"))
     } catch (e: Exception) {
         mapOf("ok" to false, "error" to (e.message ?: "it failed"))
     }

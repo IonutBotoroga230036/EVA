@@ -76,7 +76,10 @@ class OllamaEmbedder:
 
     def __init__(self, model: str = "nomic-embed-text", url: str = "http://localhost:11434",
                  timeout: float = 1.5, warm_timeout: float = 90.0):
-        self.model, self.url = model, url.rstrip("/")
+        from core.settings import ipv4
+        self.model, self.url = model, ipv4(url).rstrip("/")
+        self._http = httpx.Client()           # v1.3: one kept-alive connection, not a new one per question
+        self.last_ms = 0.0
         self.timeout, self.warm_timeout = timeout, warm_timeout
         self.ready = threading.Event()
         self._fails = 0
@@ -93,9 +96,11 @@ class OllamaEmbedder:
             self._callbacks.append(fn)
 
     def _post(self, texts: Sequence[str], timeout: float) -> list:
-        r = httpx.post(f"{self.url}/api/embed",
-                       json={"model": self.model, "input": list(texts), "keep_alive": "30m"},
-                       timeout=timeout)
+        t0 = time.time()
+        r = self._http.post(f"{self.url}/api/embed",
+                            json={"model": self.model, "input": list(texts), "keep_alive": "30m"},
+                            timeout=timeout)
+        self.last_ms = (time.time() - t0) * 1000
         if r.status_code == 404:
             raise LookupError(r.text)
         r.raise_for_status()
@@ -325,8 +330,17 @@ class Cortex:
         return {"status": "added", "id": cur.lastrowid, "text": text}
 
     def embed_query(self, text: str) -> Optional[np.ndarray]:
-        """Embed a user message once; reuse the vector for recall AND skill matching."""
-        return self._vec(text, kind="query")
+        """Embed a user message once; reuse the vector for recall AND skill matching.
+        v1.3: the same sentence twice in one turn (memory, then tool ranking) is embedded once."""
+        cache = self.__dict__.setdefault("_qcache", {})
+        if text in cache:
+            return cache[text]
+        v = self._vec(text, kind="query")
+        if v is not None:
+            if len(cache) > 16:
+                cache.pop(next(iter(cache)))
+            cache[text] = v
+        return v
 
     def recall(self, query: str = "", k: int = 6, min_score: float = 0.35,
                query_vec: Optional[np.ndarray] = None) -> list[dict]:

@@ -179,6 +179,33 @@ class Spotify:
         return next((d for d in devs if d.get("is_active")), None) or \
             next((d for d in devs if d.get("type", "").lower() == "computer"), devs[0])
 
+    def ensure_device(self, target: str, opener=None, wait_s: float = 10.0, sleep=time.sleep) -> dict:
+        """v1.3: the device he asked from (or named) is in Spotify's list; if not, open Spotify there and wait for it.
+        Nov 28: "play me some music" from the phone answered "No active Spotify device"."""
+        kind = "smartphone" if target in ("phone", "mobile") else "computer"
+        devs = [d for d in self.devices() if d.get("type", "").lower() == kind]
+        if devs:
+            return next((d for d in devs if d.get("is_active")), devs[0])
+        if opener and opener(target) is not False:
+            end = time.time() + wait_s
+            while time.time() < end:
+                sleep(1.0)
+                devs = [d for d in self.devices() if d.get("type", "").lower() == kind]
+                if devs:
+                    return devs[0]
+        where = "your phone" if kind == "smartphone" else "the PC"
+        raise LookupError(f"Spotify isn't open on {where}: open it there once and ask me again")
+
+    def move_to(self, dev: dict) -> str:
+        self.req("PUT", "/me/player", json={"device_ids": [dev["id"]], "play": True})
+        return dev.get("name", "your device")
+
+    def play_on(self, what: str, dev: dict) -> dict:
+        target = self.resolve(what)
+        body = {k: v for k, v in target.items() if k in ("context_uri", "uris")}
+        self.req("PUT", "/me/player/play", params={"device_id": dev["id"]}, json=body)
+        return {"label": target["label"], "device": dev.get("name", "your device")}
+
     # ---------------- your playlists
     _mine: list = []
     _mine_at = 0.0
@@ -330,7 +357,9 @@ class Spotify:
         st = self.req("GET", "/me/player")
         item = st.get("item") or {}
         return {"is_playing": bool(st.get("is_playing")), "title": item.get("name", ""),
-                "artist": ", ".join(a["name"] for a in item.get("artists", [])), "device": (st.get("device") or {}).get("name", "")}
+                "artist": ", ".join(a["name"] for a in item.get("artists", [])), "device": (st.get("device") or {}).get("name", ""),
+                "device_type": str((st.get("device") or {}).get("type", "")).lower(),
+                "device_id": (st.get("device") or {}).get("id", "")}
 
 
 _client: Optional[Spotify] = None

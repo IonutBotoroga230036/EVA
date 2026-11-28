@@ -24,13 +24,14 @@ CONNECTIONS: set = set()
 # The window this turn came from (set by the server for each turn; worker threads inherit it). Nov 23: an alarm
 # asked from the overlay went to the app page sleeping in the background, which never answered.
 CURRENT: contextvars.ContextVar = contextvars.ContextVar("eva_window", default=None)
-PHONE_CAPS = ("alarm", "timer", "reply", "volume", "send", "location", "record", "ring")
+PHONE_CAPS = ("alarm", "timer", "reply", "volume", "send", "location", "record", "ring", "open")
 # Nov 23: actions for the phone when no E.V.A. window is open on it. The hands-free service asks for them every
 # 20 s (GET /api/phone/poll); they expire after 2 minutes so a stale "ring" never goes off an hour later.
 PENDING: list = []
 PENDING_TTL_S = 120.0
 LAST_POLL: dict = {"ts": 0.0}
 POLL_S = 20
+LAST_EVERY: dict = {"s": POLL_S}        # v1.3: what the phone was last told (poll_every)
 
 
 def phones(cap: str) -> list:
@@ -183,6 +184,19 @@ RINGING: dict = {"ts": 0.0}           # when she last rang it: "found it" means 
 RING_S = 45
 
 
+def poll_every(now=None) -> int:
+    """v1.3: how long the phone's service sleeps between check-ins (it asks; the PC answers every_s). Something
+    waiting: 10 s. At night: 2 minutes. Otherwise 40 s (was 20 s all day): about half the wake-ups."""
+    import time as _t
+    from datetime import datetime as _d
+    if any(_t.time() - p["ts"] < PENDING_TTL_S for p in PENDING):
+        every = 10
+    else:
+        every = 120 if (now or _d.now()).hour < 7 else 40
+    LAST_EVERY["s"] = every
+    return every
+
+
 def queue_for_phone(action: str, args: dict) -> None:
     """For the hands-free service's next check-in (GET /api/phone/poll)."""
     import time as _t
@@ -221,10 +235,12 @@ def tool_phone_ring(on: bool = True, **_):
                     "say": "Ringing your phone at full volume, sir. Say 'found it' to stop it."}
     queue_for_phone("ring_phone", {"seconds": RING_S})
     ago = _t.time() - LAST_POLL["ts"]
-    if ago <= POLL_S * 3:
+    every = max(POLL_S, LAST_EVERY["s"])
+    if ago <= every * 3:
         return {"result": json.dumps({"ringing": "queued"}), "exact": True,
                 "say": f"The E.V.A. app isn't open on your phone, so the hands-free service will ring it within about "
-                       f"{POLL_S} seconds, sir. Say 'found it' to stop it."}
+                       f"{every if every < 60 else round(every / 60)} {'seconds' if every < 60 else 'minutes'}, sir. "
+                       f"Say 'found it' to stop it."}
     since = f" for {round(ago / 60)} minutes" if LAST_POLL["ts"] and ago < 86400 else ""
     return {"result": json.dumps({"ringing": False, "error": "unreachable"}), "exact": True,
             "say": f"I can't reach your phone right now, sir: the app isn't open and hands-free hasn't checked in"

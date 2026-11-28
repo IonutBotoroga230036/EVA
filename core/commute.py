@@ -200,6 +200,7 @@ def fill_trains(args: dict, text: str) -> dict:
 def tool_train_times(from_station: str = "", to_station: str = "", when: str = "", arrive_by: bool = False, **_):
     c = cfg()
     frm, to = from_station or c["home_station"], to_station or c["uni_station"]
+    assumed = not (from_station or to_station)      # v1.3: she says so when she used his usual route
     at = None
     if when:
         from core.timeparse import parse_when
@@ -231,9 +232,12 @@ def tool_train_times(from_station: str = "", to_station: str = "", when: str = "
     else:
         parts.append("NS shows no running trains right now, sir.")
     say = " ".join(parts)
-    return {"result": json.dumps({"trips": [{"dep": hm(t["dep"]), "late": t["late"], "track": t["track"],
-                                             "arr": hm(t["arr_now"]), "cancelled": t["cancelled"]} for t in found[:4]]}),
-            "say": say, "exact": True,
+    data = {"route": f"{frm} to {to}", "trips": [{"dep": hm(t["dep"]), "late": t["late"], "track": t["track"],
+                                                    "arr": hm(t["arr_now"]), "cancelled": t["cancelled"]} for t in found[:4]]}
+    if assumed:
+        data["note"] = ("he didn't name a route, so this is his usual one; if his calendar or your talk points to "
+                        "another trip, check that one, or ask him which train he means")
+    return {"result": json.dumps(data), "say": say, **({} if assumed else {"exact": True}),
             "widget": {"kind": "note", "title": f"{frm} to {to}",
                        "text": "; ".join(f"{hm(t['dep'])} {'cancelled' if t['cancelled'] else late_words(t['late'])}"
                                          for t in found[:4])}}
@@ -470,11 +474,14 @@ SCHEMAS = [
     {"type": "function", "function": {
         "name": "train_times",
         "description": ("NS train times in the Netherlands: the next trains, delays, platforms and cancellations "
-                        "('next train to Nijmegen', 'trains home', 'is my train delayed?'). Default route: home "
-                        "(Breda) to university (Nijmegen)."),
+                        "('next train to Nijmegen', 'trains home', 'is my train delayed?'). Give the route: from what "
+                        "he said, or from what you know (a train in his calendar, where he is, the trip you talked "
+                        "about). If you can't tell where he's going, ask him which train first. Without stations "
+                        "it uses his usual route (home to university) and says so."),
         "parameters": {"type": "object", "properties": {
-            "from_station": {"type": "string", "description": "Only if the user names one."},
-            "to_station": {"type": "string", "description": "Only if the user names one; 'home' means Breda."},
+            "from_station": {"type": "string", "description": "Where he leaves from (said, or where he is now)."},
+            "to_station": {"type": "string", "description": "Where he's going (said, or from his calendar / your "
+                                                            "talk); 'home' means Breda."},
             "when": {"type": "string", "description": "Only if the user gives a time, e.g. 'tomorrow at 8'."},
             "arrive_by": {"type": "boolean", "description": "True when the time is when they want to arrive."}}}}},
     {"type": "function", "function": {

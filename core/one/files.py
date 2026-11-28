@@ -382,6 +382,25 @@ def tool_install_package(packages=None, **_):
               if out.get("ok") else None)
 
 
+def tool_copy_my_file(src: str = "", dest: str = "", **_):
+    """v1.3: copy or back up a file inside her folder (never over his code: that's code_import)."""
+    import shutil
+    s_ = inside(src) or by_name(src)
+    if not s_ or not s_.is_file():
+        return _r({"error": f"{src} isn't a file in your folder"})
+    d = inside(dest) if dest else None
+    if not d:
+        return _r({"error": "dest must be in your folder (for your code use code_import)"})
+    if d.exists() and d.is_dir():
+        d = d / s_.name
+    if d.exists():
+        return _r({"error": f"{d.name} already exists there; pick another name"})
+    d.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(s_, d)
+    return _r({"ok": True, "copied": str(s_), "to": str(d)},
+              changes=[{"what": "her folder", "before": "", "after": f"+ {d.relative_to(root())}"}])
+
+
 def describe_run(args: dict) -> str:
     return f"run {Path(str(args.get('path') or 'the script')).name} on your PC for the first time"
 
@@ -402,6 +421,11 @@ SCHEMAS = [
         "parameters": {"type": "object", "properties": {"packages": {"type": "array", "items": {"type": "string"}}},
                        "required": ["packages"]}}},
     {"type": "function", "function": {
+        "name": "copy_my_file", "description": "Copy or back up a file inside his E.V.A. Files folder (dest: a new "
+                                               "path there, or a folder). For your own code use code_import.",
+        "parameters": {"type": "object", "properties": {"src": {"type": "string"}, "dest": {"type": "string"}},
+                       "required": ["src", "dest"]}}},
+    {"type": "function", "function": {
         "name": "run_my_script", "description": "Run a Python script from his E.V.A. folder on his PC, with your own "
                                                 "Python environment (camera, network and files work). A script's "
                                                 "first run needs his yes; then it runs freely until it changes.",
@@ -410,5 +434,5 @@ SCHEMAS = [
             "timeout": {"type": "number"}}, "required": ["path"]}}},
 ]
 FUNCTIONS = {"my_files": tool_my_files, "read_my_file": tool_read_my_file, "run_my_script": tool_run_my_script,
-             "install_package": tool_install_package}
-ACTIONS = {"run_my_script", "install_package"}
+             "install_package": tool_install_package, "copy_my_file": tool_copy_my_file}
+ACTIONS = {"run_my_script", "install_package", "copy_my_file"}

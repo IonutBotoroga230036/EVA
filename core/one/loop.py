@@ -30,7 +30,18 @@ CORE_LOCAL = ["web_search", "web_read", "get_datetime", "task_start", "task_stat
               "remember_fact", "recall_memory", "what_i_did", "change_setting", "calculate"]
 _PROMISE = re.compile(r"\b(?:i'?ll|i will|i'?m going to|let me|i am (?:now )?|i'?m (?:now )?)\s*(?:go ahead and |now )?"
                       r"(?:perform|search|check|look|start|run|open|move|add|send|set|turn|play|proceed|create|build|"
-                      r"find|fetch|get)\w*\b|\b(?:performing|searching|checking|looking up|proceeding)\b", re.I)
+                      r"find|fetch|get)\w*\b|^\W*(?:sir,?\s+)?(?:performing|searching|checking|looking up|proceeding)\b",
+                      re.I)
+# v1.3, Nov 28 12:08: "I haven't set one about checking my response time" was taken for a promise ("checking"
+# anywhere), and stripping it left half a sentence. A gerund only promises at the start of a sentence, and a
+# sentence that says what she hasn't or can't do promises nothing.
+_NOT_DONE = re.compile(r"\b(?:haven'?t|have not|didn'?t|did not|can'?t|cannot|couldn'?t|won'?t|not yet|no longer)\b", re.I)
+_SENT_SPLIT = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9\"'\u201c(])")
+
+
+def split_sentences(text: str) -> list[str]:
+    """Sentences, without cutting '6 p.m. one' or 'e.g. this' in half."""
+    return [x for x in _SENT_SPLIT.split((text or "").strip()) if x]
 
 
 _REPORTS = {"what_i_did", "task_status", "task_list", "task_show", "recall_memory", "find_in_chats", "later_list",
@@ -70,8 +81,8 @@ def _promises(text: str) -> bool:
     t = (text or "").strip()
     if not t or t.endswith("?"):
         return False
-    return any(_PROMISE.search(s) and not s.strip().endswith("?") and not _OFFER.search(s)
-               for s in re.split(r"(?<=[.!])\s+", t))
+    return any(_PROMISE.search(s) and not s.strip().endswith("?") and not _OFFER.search(s) and not _NOT_DONE.search(s)
+               for s in split_sentences(t))
 
 
 def _recent_actions(minutes: float = 15.0) -> bool:
@@ -348,6 +359,7 @@ class OneBrain:
         first_answer = ""
         self._replaced = False
         self._correcting = False
+        self._spoke_any = False
         spoke = False
         asked = False
         max_tokens = int(c["max_tokens"])
@@ -385,7 +397,7 @@ class OneBrain:
                         else:
                             fed = True
                             for sent in speech.feed(t):
-                                spoke = step_text_spoken = True
+                                spoke = step_text_spoken = self._spoke_any = True
                                 yield {"type": "token", "text": sent + " "}
                         continue
                     getter.cancel()
@@ -396,12 +408,12 @@ class OneBrain:
                         else:
                             fed = True
                             for sent in speech.feed(t):
-                                spoke = step_text_spoken = True
+                                spoke = step_text_spoken = self._spoke_any = True
                                 yield {"type": "token", "text": sent + " "}
                     res: Step = call.result()
                     if res.text and not fed:          # a backend that didn't stream: its words still get spoken
                         for sent in speech.feed(res.text):
-                            spoke = step_text_spoken = True
+                            spoke = step_text_spoken = self._spoke_any = True
                             yield {"type": "token", "text": sent + " "}
                     break
             except BackendError as e:
@@ -429,7 +441,7 @@ class OneBrain:
                                "raw": res.raw, "backend": kind})
             if not res.calls:
                 for sent in speech.flush(False):
-                    spoke = step_text_spoken = True
+                    spoke = step_text_spoken = self._spoke_any = True
                     yield {"type": "token", "text": sent + " "}
                 text = no_dashes(mind.spoken(res.text))
                 problem = self.check(text, gathered, user_input, words, False)
@@ -475,7 +487,7 @@ class OneBrain:
                 return
             # ---- tool calls
             for sent in speech.flush(True):
-                spoke = True
+                spoke = self._spoke_any = True
                 yield {"type": "token", "text": sent + " "}
             logger.info(f"BRAIN: step {step_no + 1}: {', '.join(x['name'] for x in res.calls)} ({res.model})")
             results = []
@@ -512,7 +524,7 @@ class OneBrain:
     def _strip_bad(self, text: str, gathered: list) -> str:
         from core.orchestrator_hybrid import claims, unchecked_fact
         ran = [t for t, _ in gathered]
-        keep = [s for s in re.split(r"(?<=[.!?])\s+", text) if s and not claims(s) and not _promises(s)
+        keep = [s for s in split_sentences(text) if s and not claims(s) and not _promises(s)
                 and not unchecked_fact(s, ran)]
         return " ".join(keep).strip()
 
@@ -589,7 +601,9 @@ class OneBrain:
             return
         used.add(name)
         shown = False
-        async for ev in orch._run(name, args, gathered, ack=False):
+        # v1.3: a slow tool (a task, the screen, a long search) says "one moment" if it takes over ~1.5 s and she
+        # hasn't said anything yet this turn (Nov 28: 23 to 42 s of silence)
+        async for ev in orch._run(name, args, gathered, ack=not getattr(self, "_spoke_any", False)):
             shown = shown or ev.get("type") == "widget"
             yield ev
         out = gathered[-1][1] if gathered else {}

@@ -298,3 +298,10 @@ most work with natural variations too. Anything marked **asks first** waits for 
 - "The nearest Albert Heijn is my shop", "when I get to the shop, tell me my shopping list", "when I get home,
   set the evening mood". Settings > Places.
 - In a story: answer her follow-up question and it goes into the chapter.
+
+## Faster and cheaper (v1.3)
+- "Restart yourself": she restarts and the window reloads.
+- She changes her own window and code herself (cents), and asks once before it's real.
+- From the phone "play some music" plays on the phone; "on my computer" plays on the PC.
+- "Is my train on time?": the train you mean, or she asks which.
+- Beeps when she starts and stops listening (Settings > Listening).

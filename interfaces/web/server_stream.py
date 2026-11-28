@@ -178,12 +178,33 @@ async def announce_task(ev: dict) -> None:
         pass
 
 
+AWAY_FOLLOW_MS = 6000
+
+
+def away_from_home() -> bool:
+    """His phone says he's somewhere else than home (a fresh fix only); unknown counts as home."""
+    try:
+        from core import places
+        pl = places.get_places()
+        if not pl.fresh() or "home" not in pl.data.get("places", {}):
+            return False
+        return pl.where().get("at") != "home"
+    except Exception:
+        return False
+
+
 async def broadcast(text: str, widget: dict | None = None) -> bool:
-    """ORACLE's voice: speak a proactive message in every open E.V.A. window."""
+    """ORACLE's voice: a proactive message in every open E.V.A. window, spoken in one of them only: the one he
+    talked to last (v1.3, Nov 28 12:20: "Wait starts in 10 minutes" was said twice, by the PC and the phone)."""
     delivered = False
-    for conn in list(CONNECTIONS):
+    conns = sorted(list(CONNECTIONS), key=lambda c: (getattr(c, "last_heard", 0.0), getattr(c, "connected_at", 0.0)),
+                   reverse=True)
+    for i, conn in enumerate(conns):
         try:
-            await conn.proactive(text, widget)
+            if i == 0:
+                await conn.proactive(text, widget)
+            else:
+                await conn.proactive(text, widget, speak=False)
             delivered = True
         except Exception as e:
             logger.warning(f"proactive delivery failed for {conn.session_id}: {e}")
@@ -199,10 +220,21 @@ def _warm_llm() -> None:
     import httpx as _h
     from core.settings import local_cfg
     cfg = local_cfg()
+    model = cfg["decision_model"]
+    try:                                        # v1.3: warm the model her brain really uses, or none (GPU room)
+        from core import one as _one
+        if _one.mode() == "one":
+            if _one.backend_choice() == "cloud":
+                logger.info("LLM warm: skipped (Claude thinks; the GPU stays free for listening and memory)")
+                from core import localcheck
+                localcheck.report(cfg["base_url"])
+                return
+            model = _one.cfg().get("local_model") or model
+    except Exception:
+        pass
     try:
-        _h.post(f"{cfg['base_url']}/api/generate", json={"model": cfg["decision_model"],
-                                                           "keep_alive": cfg["keep_alive"]}, timeout=120)
-        logger.info(f"LLM warm: {cfg['decision_model']} loaded")
+        _h.post(f"{cfg['base_url']}/api/generate", json={"model": model, "keep_alive": cfg["keep_alive"]}, timeout=120)
+        logger.info(f"LLM warm: {model} loaded")
         from core import localcheck                  # v0.9.1: GPU or CPU? the first thing to know when it's slow
         localcheck.report(cfg["base_url"])
     except Exception as e:
@@ -604,7 +636,8 @@ async def phone_poll():
     no E.V.A. window is open on the phone). Actions older than 2 minutes are dropped, never run late."""
     from core import device
     device.LAST_POLL["ts"] = time.time()
-    return {"actions": device.take_pending(), "every_s": device.POLL_S}
+    every = device.poll_every()                   # v1.3: 10 s right after an action, 40 s by day, 2 min at night
+    return {"actions": device.take_pending(), "every_s": every}
 
 
 @app.post("/api/phone/location")
@@ -676,7 +709,7 @@ async def meeting_upload(request: Request):
 class _DarkPhone:
     """Stands in for the phone app during a screen-off conversation, so alarms and timers still work: the actions
     go back to the phone in the answer and it runs them (it says so if it can't, on the next wake)."""
-    device_caps = ("alarm", "timer", "reply", "volume", "send", "record", "ring")
+    device_caps = ("alarm", "timer", "reply", "volume", "send", "record", "ring", "open")
 
     def __init__(self):
         self.actions: list[dict] = []
@@ -875,6 +908,10 @@ async def brain_set(body: dict):
         if mode not in MODES:
             return JSONResponse({"error": "mode must be local, auto or cloud"}, status_code=400)
         b.set_mode(mode)
+        from core import one as _one                 # v1.3.1, Nov 29 00:33: "auto" in the window didn't reach her
+        if _one.enabled():                           # brain: it kept the "local only" he had said by voice
+            chosen = _one.set_backend({"local": "local", "auto": "local_first", "cloud": "cloud"}.get(mode, mode))
+            logger.info(f"BRAIN: who thinks is now {chosen} (from the window)")
     audit.log("brain_mode_changed", "status_panel", {"feature": feature or "default", "mode": mode})
     return await asyncio.to_thread(b.overview)
 
@@ -1079,6 +1116,12 @@ async def settings_set(request: Request):
     except (ValueError, TypeError) as e:
         return JSONResponse({"error": str(e)}, status_code=400)
     logger.info(f"SETTINGS: {out['key']} = {out['value']!r} (from the window)")
+    if out["key"] == "one.backend":                  # v1.3.1: the window's choice beats an older spoken one
+        from core import one as _one
+        try:
+            _one.set_backend(str(out["value"]))
+        except ValueError:
+            pass
     return JSONResponse(out)
 
 
@@ -1304,6 +1347,8 @@ async def status():
         "telegram": bool(telegram_active()),
         "forge_drafts": len(get_forge().pending()),
         "uptime_s": round(time.time() - STARTED),
+        "boot": __import__("core.one.restart", fromlist=["BOOT"]).BOOT,    # v1.3: windows reload after a restart
+        "beeps": bool((get_settings().get("voice", {}) or {}).get("beeps", True)),
         "memory": get_cortex().stats(),
         "skills": get_registry().status(),
         "voice": "kokoro" if get_tts() else "browser",
@@ -1418,6 +1463,7 @@ class Connection:
     async def reply(self, text: str, turn: int) -> None:
         from core import device as _device
         _device.CURRENT.set(self)                    # device actions go to the window you're talking to
+        self.last_heard = time.time()                # v1.3: proactive lines are spoken where he talked last
         await self.send({"type": "turn_start", "turn": turn})
         speaker = TurnSpeaker(self.tts, self.send, turn) if self.tts else None
         if speaker:
@@ -1483,6 +1529,9 @@ class Connection:
                 ms = conversation.follow_window_ms(last_final)
                 if ms:
                     meta["listen_ms"] = ms                 # she asked you something: more time to think
+            if "listen_ms" not in meta and getattr(self, "device_caps", None) and away_from_home():
+                meta["listen_ms"] = AWAY_FOLLOW_MS         # v1.3: out and about, a shorter window: less battery,
+                                                           # fewer strangers' voices taken for his
             await self.send(meta)
             if last_final:
                 await self._chat_add("eva", last_final)
@@ -1644,6 +1693,15 @@ class Connection:
             text = ""
         from voice.listen import strip_wake
         cmd = strip_wake(text or "")
+        if cmd is None and text.strip() and heard_wake(text) is None and len(re.findall(r"[A-Za-z']+", text)) < 3:
+            # v1.3, Nov 28 15:30: the phone's check had said no to 'ZippZapp', and the recording still became a
+            # command. A word or two without "Eva": listen instead. v1.3.1 (Nov 29 00:36): a real request whose
+            # "Hey Eva" fell before the recording ("Do you know where I am?") still runs.
+            logger.info(f"ECHO: after the phone's wake word, but no 'Eva' in {text!r}: listening instead")
+            if listener:
+                listener.arm(listener.cfg.command_window_secs)
+            await self.on_wake()
+            return
         cmd = text.strip() if cmd is None else cmd.strip()
         logger.info(f"ECHO: after the phone's wake word: {text!r}")
         if len(re.sub(r"[^a-z]", "", cmd.lower())) < 2:

@@ -247,3 +247,18 @@
   expect:
     tools: ["memoir_start", "memoir_add"]
     say_has: ["added|bike|chapter"]
+
+- id: restart_herself
+  title: "She restarts herself, without a task (v1.3)"
+  turns: ["Restart yourself so I can see the changes"]
+  expect:
+    tools: ["restart_me"]
+    not_tools: ["task_start", "use_computer"]
+    asks: false
+
+- id: file_into_her_code
+  title: "A file she made goes into her code through her workshop, not a task (v1.3)"
+  turns: ["Put the eva_new.html you made into your window code"]
+  expect:
+    tools: ["code_import|code_change"]
+    not_tools: ["task_start", "use_computer"]

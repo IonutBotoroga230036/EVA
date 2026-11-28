@@ -387,12 +387,44 @@ def tool_place_reminder(place: str = "", event: str = "arrive", text: str = "", 
             "say": f"Okay, sir: when you {phrase(rule['event'], name)}, I'll remind you to {rule['text']}."}
 
 
-def tool_place_save(name: str = "", find: str = "", radius_m: int = 0, **_):
-    """v1.2: save a place from the map, not from where he is: "the nearest Albert Heijn is my shop"."""
+_NEAR_HOME = re.compile(r"\s+(?:near|close to|by|around|next to)\s+(?:my\s+)?(?:home|house|place)\s*$", re.I)
+
+
+def _centre(near: str):
+    """Where to measure from: '' or 'here' = where he is now (else home, else the city), 'home', or an address."""
+    from core import nearby
+    n = (near or "").strip().lower()
+    if n in ("", "here", "me", "where i am", "current"):
+        return nearby.where()
+    if n in ("home", "house", "my home", "my house"):
+        home = get_places().data.get("places", {}).get("home")
+        return ((home["lat"], home["lon"]), "home") if home else (None, "home")
+    base, _how = nearby.where()
+    try:
+        hits = nearby.nominatim(near, base, 30000)
+    except Exception:
+        hits = []
+    for h in hits:
+        lat, lon = h.get("lat") or (h.get("center") or {}).get("lat"), h.get("lon") or (h.get("center") or {}).get("lon")
+        if lat is not None:
+            return (float(lat), float(lon)), near
+    return None, near
+
+
+def tool_place_save(name: str = "", find: str = "", radius_m: int = 0, near: str = "", **_):
+    """v1.2: save a place from the map, not from where he is: "the nearest Albert Heijn is my shop".
+    v1.3: measured from where he is unless he says near home or an address (Nov 28: he was at Centraal and wanted
+    the one by his home)."""
     from core import nearby
     if not name or not find:
         return {"result": json.dumps({"error": "missing"}), "say": "Which place should I look for, and what should I call it, sir?"}
-    centre, how = nearby.where()
+    if _NEAR_HOME.search(find):
+        find, near = _NEAR_HOME.sub("", find), near or "home"
+    centre, how = _centre(near)
+    if centre is None:
+        return {"result": json.dumps({"error": f"I don't know where {how} is"}), "exact": True,
+                "say": ("I don't have your home saved yet, sir. Say 'remember this place as home' when you're there, "
+                        "or give me the street.") if how == "home" else f"I couldn't find {how} on the map, sir."}
     what = nearby._clean_what(find)
     try:
         els = nearby.search(what, centre, 5000)
@@ -511,10 +543,13 @@ SCHEMAS = [
          "text": {"type": "string", "description": "what to remind, e.g. 'buy milk'"},
          "every_time": {"type": "boolean"}}, "required": ["place", "event", "text"]}}},
     {"type": "function", "function": {"name": "place_save",
-     "description": "Save a place he ISN'T at, found on the map: 'the nearest Albert Heijn is my shop', 'save the "
-                    "Radboud campus as uni'. find: what to look for; name: what to call it (shop, uni, gym...).",
+     "description": "Save a place found on the map: 'the nearest Albert Heijn is my shop', 'save the Radboud "
+                    "campus as uni'. find: what to look for; name: what he calls it (shop, uni, gym...); near: "
+                    "where to measure from, only if he says (home, or a street/address); otherwise from where he "
+                    "is now.",
      "parameters": {"type": "object", "properties": {"name": {"type": "string"}, "find": {"type": "string"},
-                                                     "radius_m": {"type": "integer"}}, "required": ["name", "find"]}}},
+                                                     "near": {"type": "string"}, "radius_m": {"type": "integer"}},
+                    "required": ["name", "find"]}}},
     {"type": "function", "function": {"name": "place_action",
      "description": "Something to DO when he arrives at or leaves a saved place, every time unless he says once: "
                     "at the shop read his shopping list (tool shopping_list), at home set a mood (set_mood with "

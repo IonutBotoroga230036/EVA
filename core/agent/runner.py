@@ -155,7 +155,7 @@ def _size(msgs: list) -> int:
     return n
 
 
-MAX_IMAGES = 3       # Nov 27: requests of 300 to 776 KB (every screenshot kept) dropped after 15 s, over and over
+MAX_IMAGES = 2       # v1.3: 2 (Nov 28: 280 to 350 KB requests at 0.03 to 0.05 EUR a step); Nov 27: requests of 300 to 776 KB (every screenshot kept) dropped after 15 s, over and over
 
 
 def _keep_last_images(msgs: list, n: int) -> bool:

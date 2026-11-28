@@ -165,6 +165,7 @@ skills:
   match_threshold: 0.62                # cosine needed to load a SKILL.md body into the prompt
 
 voice:
+  beeps: true                         # v1.3: a beep when she starts and stops listening
   stt:
     # Local Whisper (faster-whisper). Used by server-side listening (v0.2.5).
     model: "small"                     # tiny | base | small | medium | large-v3-turbo (more VRAM, better names)

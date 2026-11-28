@@ -2024,7 +2024,14 @@ class HybridOrchestrator:
             task.add_done_callback(self._bg.discard)
 
     async def _extract(self, user_input: str) -> None:
-        stored = await extract_and_store(self.cortex, user_input, model=self.cfg["decision_model"],
+        model, think = self.cfg["decision_model"], None
+        try:                     # v1.3.1: with the one brain, her own local model (one model in the GPU, not two:
+            from core import one as _one        # Nov 29 qwen2.5:3b was half on the CPU next to qwen3.5:4b)
+            if _one.enabled() and _one.cfg().get("local_model"):
+                model, think = _one.cfg()["local_model"], False
+        except Exception:
+            pass
+        stored = await extract_and_store(self.cortex, user_input, model=model, think=think,
                                          base_url=self.cfg["base_url"], keep_alive=self.cfg["keep_alive"])
         for f in stored:
             self.bus.publish("memory.fact_stored", f)

@@ -1,6 +1,6 @@
 # E.V.A. handoff (for a new Claude session)
 
-Last updated: Saturday 28 November 2026, 01:40 (Europe/Amsterdam). Read this first, then docs/ONE_BRAIN.md (v1.0:
+Last updated: Saturday 28 November 2026, 23:45 (Europe/Amsterdam). Read this first, then docs/ONE_BRAIN.md (v1.0:
 how every turn works now), EVA.md, docs/ROADMAP.md and docs/VOICE_TESTS.md.
 
 ## Who and what
@@ -25,7 +25,7 @@ how every turn works now), EVA.md, docs/ROADMAP.md and docs/VOICE_TESTS.md.
    Piper voice, lights, phone, `data/*.json`. `tests/conftest.py` already isolates these (Claude key, Jev,
    understanding pinned to legacy, romanian translate/voice, message inbox, `data/phone.json`, places,
    meetings, device connections). Keep it that way for anything new.
-4. Deliver changed files as a zip with a NEW filename each time (last: `eva_v12_stories_code_places.zip`)
+4. Deliver changed files as a zip with a NEW filename each time (last: `eva_v13_faster_cheaper_phone.zip`)
    plus the PowerShell steps AND the git commands so he pushes it himself (his request, 27 Nov). Order: fetch,
    `git checkout -b claude/<new> origin/claude/<previous>`, THEN `Expand-Archive -Path "D:\Downloads\<zip>"`
    (his downloads are in D:\Downloads), add, status, commit, push. Never push from here. Never put `config/settings.local.yaml`, `EVA.local.md` or `config/secrets.env`
@@ -107,6 +107,14 @@ how every turn works now), EVA.md, docs/ROADMAP.md and docs/VOICE_TESTS.md.
   meeting recording), WakeEngine, OverlayActivity, DeviceActions, MessageListener (notification listener,
   replies, new messages), EvaLocation, EvaSend (accessibility auto-send), EvaLink (address/token in memory).
   Flutter `lib/main.dart`: menu toggles Hands-free, Messages, Send without tapping, Location.
+
+## State on 28 Nov 2026 (23:45, v1.3: faster, cheaper, only what he said, the phone)
+
+Built on v1.2.2 (his branch `claude/v12-stories-code-places`); he pushes `claude/v13-faster-cheaper-phone`. His
+evening: EUR 1.80, 85% background tasks doing jobs she could do herself; 3.7 s before every answer was the
+localhost/IPv6 delay to Ollama (twice). He said: overwrite the room colour eva.html (a task had replaced it);
+delete interfaces/web/eva.backup.html. The Android app needs a rebuild for open_uri (Spotify on the phone).
+Voice recognition is parked for v1.5 at his request. Full suite: 1453 passed, 3 skipped, also cp1252.
 
 ## State on 28 Nov 2026 (01:40, v1.2: whole stories, her code, her folder on D, places)
 

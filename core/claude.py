@@ -57,6 +57,14 @@ class _StreamError(RuntimeError):
 TRANSIENT_STATUS = {408, 429, 500, 502, 503, 504, 529}
 RETRY_WAITS = (1.5, 4.0)                 # tests set () to fail at once
 STREAM = True                            # tests can switch it off
+def first_byte_timeout(model: str, size_kb: float) -> float:
+    """How long to wait for the first byte before asking again. v1.3: Haiku about 5 to 7 s (Nov 28: waits of 11.6 s,
+    and every retry answered in 1 to 2 s); bigger models keep the longer wait."""
+    if "haiku" in (model or ""):
+        return min(7.0, 4.5 + size_kb / 40)
+    return min(14.0, FIRST_BYTE_S + size_kb / 25)
+
+
 FIRST_BYTE_S = 9.0                       # v0.9: an answer that hasn't started by then is asked again
 STREAM_READ_S = 90.0                     # once it streams: the longest quiet gap allowed
 
@@ -302,7 +310,10 @@ class ClaudeClient:
         # v1.1: a bigger request takes longer to start (Nov 27: 52 to 57 KB Haiku calls hit 9 s, then answered
         # at once on the retry): up to 14 s, below the 15 s at which his line drops idle connections.
         size_kb = len(json.dumps(body, default=str)) / 1024 if FIRST_BYTE_S else 0
-        timeout = {"connect": 6.0, "read": min(14.0, FIRST_BYTE_S + size_kb / 25) if FIRST_BYTE_S else FIRST_BYTE_S,
+        # v1.3, Nov 28: Haiku turns waited 11.6 s for a first byte, and every retry answered in 1 to 2 s: for
+        # Haiku, ask again after about 5 s
+        first = first_byte_timeout(str(body.get("model", "")), size_kb) if FIRST_BYTE_S else FIRST_BYTE_S
+        timeout = {"connect": 6.0, "read": first,
                    "write": 60.0, "pool": 10.0}
         try:
             with self.http.stream("POST", API_URL, json={**body, "stream": True}, headers=headers,

@@ -16,6 +16,7 @@ Nested keys merge one by one, so the rest of each section keeps its defaults.
 
 from __future__ import annotations
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -62,10 +63,17 @@ def get_settings() -> dict:
     return deep_merge(merged, ui) if isinstance(ui, dict) else merged
 
 
+def ipv4(url: str) -> str:
+    """v1.3: "localhost" on Windows tries IPv6 (::1) first; Ollama listens on IPv4 only, so every new connection
+    waited about 2 s (Nov 28: memory 1.8 s + embedding 1.8 s before every answer). 127.0.0.1 goes straight there."""
+    return re.sub(r"^(https?://)localhost(?=[:/]|$)", r"\g<1>127.0.0.1", str(url or "").strip(), flags=re.I)
+
+
 def local_cfg() -> dict:
     """The inference.local block with v0.2 defaults filled in."""
     loc = dict(get_settings().get("inference", {}).get("local", {}))
     loc.setdefault("base_url", "http://localhost:11434")
+    loc["base_url"] = ipv4(loc["base_url"])
     loc.setdefault("decision_model", "qwen2.5:3b-instruct")
     loc.setdefault("answer_model", loc["decision_model"])
     loc.setdefault("vision_model", "qwen2.5vl:3b")

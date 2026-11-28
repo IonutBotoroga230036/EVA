@@ -330,6 +330,13 @@ class FakeWorld:
     def t_place_reminder(self, place="", event="arrive", text="", **_):
         return self._r({"rule": "r2", "place": place, "event": event, "text": text})
 
+    def t_restart_me(self, **_):
+        self.restarted = True
+        return self._r({"ok": True, "after_s": 4}, "Restarting now, sir.")
+
+    def t_code_import(self, src="", path="", why="", **_):
+        return self._r({"ok": True, "changed": path, "from": src})
+
     def t_what_i_did(self, day="today", **_):
         from core.one.tools import tool_what_i_did
         return tool_what_i_did(day)

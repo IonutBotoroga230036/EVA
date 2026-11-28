@@ -97,6 +97,20 @@ Whole stories (long speech read in pieces), his answers go into the chapter, her
 her own code (read, workshop, tests, apply with his yes) and console, her folder on D next to the code, places from
 the map with actions on arrival, skills never retired. docs/ONE_BRAIN.md, v1.2 section.
 
+## v1.3 (28 Nov, late, done)
+
+Speed (Ollama over IPv4, one embedding per turn, Haiku retried after ~5 s, short lines for slow tools, short
+commands end sooner), cost (restart_me, code_import, copy_my_file, tasks only for big jobs, smaller task requests),
+only what he said (yes after her offer, no nagging, ask when unsure, offers aren't promises), places from where he
+is, Spotify on the device he asked from, phone battery and beeps. docs/ONE_BRAIN.md, v1.3 section.
+
+## Later (v1.5)
+
+- Recognising his voice (a voice print; gentle mode first: only clearly-other voices ignored, follow-ups only).
+- Presence with his face model: greets him at the desk, quiet when someone else is there.
+- Android geofencing for his places (the OS wakes the app on arrival instead of a fix every 3 minutes).
+- A shortcut to the phone's hotspot settings (Android doesn't let apps switch the hotspot on).
+
 ## Next, toward JARVIS (proposed 27 Nov)
 
 1. Her own voice in real time: a duplex speech model (talk over each other naturally, hums and "mm-hm") once one

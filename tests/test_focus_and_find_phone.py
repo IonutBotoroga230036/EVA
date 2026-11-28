@@ -173,7 +173,7 @@ def test_the_poll_endpoint_hands_over_the_queue():
     device.queue_for_phone("ring_phone", {"seconds": 45})
     c = TestClient(server_stream.app)
     r = c.get("/api/phone/poll").json()
-    assert r["actions"] == [{"action": "ring_phone", "args": {"seconds": 45}}] and r["every_s"] == 20
+    assert r["actions"] == [{"action": "ring_phone", "args": {"seconds": 45}}] and r["every_s"] == 10   # v1.3
     assert c.get("/api/phone/poll").json()["actions"] == [] and device.LAST_POLL["ts"] > 0
 
 

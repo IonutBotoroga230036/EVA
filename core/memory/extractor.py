@@ -63,13 +63,14 @@ def worth_extracting(user_text: str) -> bool:
 
 async def extract_and_store(cortex: Cortex, user_text: str, *, model: str,
                             base_url: str = "http://localhost:11434",
-                            keep_alive: str = "30m", max_facts: int = 3) -> list[dict]:
+                            keep_alive: str = "30m", max_facts: int = 3, think: bool | None = None) -> list[dict]:
     if not worth_extracting(user_text):
         return []
     try:
         async with httpx.AsyncClient(timeout=60) as c:
             r = await c.post(f"{base_url}/api/chat", json={
                 "model": model, "stream": False, "format": SCHEMA, "keep_alive": keep_alive,
+                **({"think": think} if think is not None else {}),
                 "options": {"temperature": 0},
                 "messages": [{"role": "system", "content": PROMPT},
                              {"role": "user", "content": user_text}],

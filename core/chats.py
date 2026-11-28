@@ -205,11 +205,15 @@ def make_title(cid: str, on_done=None) -> None:
                 out = get_claude().message(
                     system="Name this conversation in 2 to 5 words, like a chat title in a sidebar. Plain words, "
                            "no quotes, no punctuation at the end, no dashes.",
-                    messages=[{"role": "user", "content": lines}], model="claude-haiku-5-5", max_tokens=20,
+                    messages=[{"role": "user", "content": lines}], model="claude-haiku-5-5", max_tokens=60,
                     purpose="chat_title")
-                title = re.sub(r"[\"'`*#]|[.!?]+$", "", (out.get("text") or "").strip().splitlines()[0])[:48]
+                lines_ = (out.get("text") or "").strip().splitlines()          # v1.3: an empty answer happens
+                title = re.sub(r"[\"'`*#]|[.!?]+$", "", lines_[0])[:48] if lines_ else ""
             except Exception as e:
                 logger.info(f"CHATS: no title from Claude ({str(e)[:80]})")
+        if not title:                       # v1.3: his first words, rather than no title at all
+            first = next((t["text"] for t in chat["turns"] if t["role"] == "you"), "")
+            title = " ".join(re.sub(r"[^\w\s'-]", "", first).split()[:5]).capitalize()
         with _lock:
             c = _read(cid)
             if not c or c.get("titled"):
