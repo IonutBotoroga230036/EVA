@@ -57,7 +57,8 @@ class ListenConfig:
     barge_in_secs: float = 0.6          # sustained speech needed to stop her mid-sentence
     command_window_secs: float = 8.0    # after "Eva" alone, or a tap on the mic
     echo_secs: float = 20.0             # how long her own words count as possible echo
-    echo_tail_secs: float = 1.5         # v1.2: speech starting later than this after her voice stopped is him
+    echo_tail_secs: float = 2.0         # v1.2: speech starting later than this after her voice stopped may be him
+                                        # (v1.2.2: only short phrases; 5+ of her own words in order are always echo)
     wake_words: tuple[str, ...] = ("eva", "eve", "ava", "iva", "evah")
     wake_phrase: str = "Yes, sir?"
     carry_secs: float = 8.0             # "and..." waits this long for the rest of the sentence
@@ -116,6 +117,15 @@ def _norm(text: str) -> str:
     return " ".join(_WORD.findall(text.lower()))
 
 
+def _in_order(heard: list, said: list) -> float:
+    """How much of what was heard appears in her sentence, in the same order (0..1)."""
+    if not heard or not said:
+        return 0.0
+    from difflib import SequenceMatcher
+    m = SequenceMatcher(None, heard, said, autojunk=False)
+    return sum(b.size for b in m.get_matching_blocks()) / len(heard)
+
+
 _TRAILING = re.compile(r"(?:\.\.\.|\u2026)\s*$|\b(?:and|or|but|so|also|then|because|like|plus|can you|could you|"
                        r"would you|will you|and can you|and also|can you also|"
                        r"uh+|um+|uhm+|erm|er|hmm+|ah+|you know|i mean|so like|sort of|the|an)\s*[,.\-]?\s*$", re.I)     # v1.1: "uh", "so like", "the..." = still talking
@@ -172,7 +182,7 @@ class Listener:
         self._pending = b""
         self._vad_speaking = False
         self._utt: Optional[_Utterance] = None
-        self._said: deque[tuple[float, str]] = deque(maxlen=4)
+        self._said: deque[tuple[float, str]] = deque(maxlen=40)   # v1.2.2: a long answer has many sentences
         self._jobs: asyncio.Queue = asyncio.Queue()
         self._worker: Optional[asyncio.Task] = None
         self.failed = False                 # Whisper could not load: the client should fall back
@@ -438,7 +448,7 @@ class Listener:
 
     async def _handle_text(self, text: str, armed: bool, window_end: float, near_her: bool = True) -> None:
         now = self.clock()
-        if not text or (near_her and self._is_echo(text)):
+        if not text or self._is_echo(text, near_her):
             if text:
                 logger.info(f"ECHO: dropped as her own echo: {text!r}")
             if armed:
@@ -492,15 +502,28 @@ class Listener:
         logger.info(f"ECHO heard: {text}")
         await self.on_command(text)
 
-    def _is_echo(self, text: str) -> bool:
+    def _is_echo(self, text: str, near_her: bool = True) -> bool:
+        """Is this her own voice coming back through the mic?
+
+        v1.2.2 (Nov 28, 11:54: "she is hearing herself and using her text as input"): v1.2 trusted timing alone, so
+        her late audio (queued behind the "she stopped" message, or a gap between her sentences) passed as his.
+        Now: five or more of her recent words in order are always echo (Whisper may change a word or two); a short
+        phrase of hers ("that's the end", "yes, go ahead") is his when it starts a few seconds after she stopped.
+        Her sentences count while she speaks and for echo_secs after her voice stops."""
         n = _norm(text)
         if not n:
             return True
         if n == _norm(self.cfg.wake_phrase):
             return True
         now = self.clock()
+        voice = now if self.speaking else self._quiet_since
+        heard = n.split()
         for t, said in self._said:
-            if now - t <= self.cfg.echo_secs and len(n.split()) >= 2 and n in said:
+            if now - max(t, voice) > self.cfg.echo_secs:
+                continue
+            if len(heard) >= 2 and n in said and (near_her or len(heard) >= 5):
+                return True
+            if len(heard) >= 5 and _in_order(heard, said.split()) >= 0.8:
                 return True
         return False
 

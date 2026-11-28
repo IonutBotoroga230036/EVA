@@ -146,3 +146,9 @@ suite still covers it (tests not marked `one_brain`).
 v1.2.1: a correction may act when his sentence asked for an action ("move the train to 12:09" answered with "I've
 moved it" and no tool call: the fix calls it). After "No, I was thinking." it still only fixes words, and if
 something looks wrong (the train is at 12:09, the calendar says 12:00) she says so and offers to fix it.
+
+v1.2.2 (28 Nov, 11:54: "she is hearing herself and using her text as input"): v1.2 let timing decide, and her late
+audio passed as his. Now five or more of her recent words in the same order are always echo, even with a word or
+two misheard; only a short phrase of hers ("that's the end") counts as his when it starts 2 s or more after her voice
+stopped. Her last 40 sentences count while she speaks and for 20 s after (before: the last 4, so a long answer's
+first sentences were forgotten before they finished playing).
