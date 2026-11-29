@@ -333,12 +333,24 @@ def tool_message_reply(to: str = "", text: str = "", app: str = "", **_):
     if not who:
         return {"result": json.dumps({"error": "no one"}), "say": "Who should I send it to, sir?", "exact": True}
     if m:
-        out = device._ask("reply", "reply_message", {"conversation": m.conversation, "sender": m.sender,
-                                                      "app": m.app, "text": words})
+        action, payload = "reply_message", {"conversation": m.conversation, "sender": m.sender, "app": m.app,
+                                            "text": words}
     else:
-        out = device._ask("reply", "send_message", {"to": who, "names": aliases(who), "number": number_of(who),
-                                                     "app": app_name(app or "whatsapp"), "text": words})
+        action, payload = "send_message", {"to": who, "names": aliases(who), "number": number_of(who),
+                                           "app": app_name(app or "whatsapp"), "text": words}
+    out = device._ask("reply", action, payload)
     if out.get("error") == "no phone":
+        # v2.0.2, Nov 29 14:12: "message my mom" failed three times because no E.V.A. window was open on the phone.
+        # Hands-free checks in on its own, the way "find my phone" reaches it: hand it the message.
+        import time as _t
+        if _t.time() - device.LAST_POLL["ts"] <= max(device.POLL_S, device.LAST_EVERY["s"]) * 3:
+            device.queue_for_phone(action, payload)
+            logger.info(f"MESSAGES: queued for the phone's hands-free service ({action} to {who})")
+            return {"result": json.dumps({"queued": True, "to": who,
+                                          "note": "the phone sends it at its next check-in; no confirmation comes "
+                                                  "back"}),
+                    "say": f"Your phone will send it to {who} when hands-free checks in, sir, within a minute. I "
+                           f"won't hear back whether it went, so glance at the chat.", "exact": True}
         return {"result": json.dumps({"error": "no phone"}), "say": device.NO_PHONE, "exact": True}
     if out.get("ok") and out.get("opened"):
         logger.info(f"MESSAGES: chat with {who} opened with the text ready (auto-send: {bool(out.get('auto'))})")

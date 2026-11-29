@@ -148,6 +148,31 @@ class Places:
             logger.info(f"PLACES: {event} {place}: {len(out)} rule(s)")
         return out
 
+    def watch_list(self) -> list[dict]:
+        """v2.0.2: the places that have something to do when he arrives or leaves, for the phone to watch itself
+        (Android's own proximity alerts), so an arrival doesn't wait for the next 3-minute location update."""
+        with_rules = {r["place"] for r in self.data["rules"]}
+        return [{"name": n, "lat": p["lat"], "lon": p["lon"], "radius": float(p.get("radius") or 0)}
+                for n, p in self.data["places"].items() if n in with_rules and p.get("radius")]
+
+    def crossed(self, name: str, entering: bool, ts: Optional[float] = None) -> list[dict]:
+        """The phone says it crossed a watched place's edge. -> the rules that fired (each at most once per visit)."""
+        ts = ts or self.now()
+        name = place_name(name)
+        with self._lock:
+            if name not in self.data["places"]:
+                return []
+            was = name in self.data["inside"]
+            fired: list[dict] = []
+            if entering and not was:
+                self.data["inside"][name] = ts
+                fired = self._event(name, "arrive", ts)
+            elif not entering and was:
+                self.data["inside"].pop(name)
+                fired = self._event(name, "leave", ts)
+            self._save()
+        return fired
+
     def _append_history(self, fix: dict) -> None:
         self.history.parent.mkdir(parents=True, exist_ok=True)
         with self.history.open("a", encoding="utf-8") as f:
@@ -593,7 +618,8 @@ SCHEMAS = [
     {"type": "function", "function": {"name": "place_action",
      "description": "Something to DO when he arrives at or leaves a saved place, every time unless he says once: "
                     "at the shop read his shopping list (tool shopping_list), at home set a mood (set_mood with "
-                    "args), at uni something else. tool + args run then; text is said with it.",
+                    "args), at uni something else. tool + args run then; text is said with it. The phone watches "
+                    "the place itself, says the result and he also gets it as a Telegram text.",
      "parameters": {"type": "object", "properties": {
          "place": {"type": "string"}, "event": {"type": "string", "enum": ["arrive", "leave"]},
          "tool": {"type": "string"}, "args": {"type": "object"}, "text": {"type": "string"},

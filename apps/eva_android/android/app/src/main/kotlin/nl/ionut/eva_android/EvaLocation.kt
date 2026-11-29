@@ -1,7 +1,9 @@
 package nl.ionut.eva_android
 
 import android.Manifest
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
@@ -79,6 +81,50 @@ object EvaLocation {
             val audio = reply.optString("audio", "")
             if (svc != null && audio.isNotEmpty() && !WakeService.appVisible && !WakeService.overlayOpen) svc.speak(audio)
         }
+    }
+
+    // ------------------------------------------------------------------ v2.0.2: arrivals Android watches itself
+    private var watching = ""
+    private val watched = mutableMapOf<String, PendingIntent>()
+
+    /**
+     * The places the PC wants watched (the ones with something to do when you arrive or leave), each with its own
+     * saved radius. Android's proximity alerts notice crossing the edge between the 3-minute updates; PlaceAlert
+     * tells the PC. Called with every check-in; does nothing when the list didn't change.
+     */
+    fun watch(ctx: Context, places: org.json.JSONArray?) {
+        if (places == null) return
+        val sig = places.toString()
+        if (sig == watching) return
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val app = ctx.applicationContext
+        synchronized(watched) {
+            for (pi in watched.values) {
+                try { lm.removeProximityAlert(pi) } catch (_: Exception) { }
+            }
+            watched.clear()
+            for (i in 0 until places.length()) {
+                val p = places.optJSONObject(i) ?: continue
+                val name = p.optString("name")
+                val radius = p.optDouble("radius", 0.0).toFloat()
+                if (name.isEmpty() || radius <= 0f) continue
+                val intent = Intent(app, PlaceAlert::class.java)
+                    .setAction("nl.ionut.eva_android.PLACE.$name")
+                    .putExtra("place", name)
+                var flags = PendingIntent.FLAG_UPDATE_CURRENT
+                if (Build.VERSION.SDK_INT >= 31) flags = flags or PendingIntent.FLAG_MUTABLE   // Android adds "entering"
+                val pi = PendingIntent.getBroadcast(app, name.hashCode(), intent, flags)
+                try {
+                    lm.addProximityAlert(p.getDouble("lat"), p.getDouble("lon"), radius, -1L, pi)
+                    watched[name] = pi
+                } catch (e: SecurityException) {
+                    Log.w(TAG, "can't watch $name: ${e.message}")
+                }
+            }
+        }
+        watching = sig
+        Log.i(TAG, "watching ${watched.size} place(s) for arrivals")
     }
 
     /**

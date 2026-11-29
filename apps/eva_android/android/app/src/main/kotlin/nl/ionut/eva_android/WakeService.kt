@@ -111,6 +111,7 @@ class WakeService : Service() {
                     Log.i(TAG, "the PC asked: ${a.optString("action")}")
                     DeviceActions.run(this, a.optString("action"), DeviceActions.args(a.optJSONObject("args")))
                 }
+                if (EvaLocation.wanted(this)) EvaLocation.watch(this, res.optJSONArray("watch"))   // v2.0.2
             } catch (e: InterruptedException) {
                 return
             } catch (e: Exception) {

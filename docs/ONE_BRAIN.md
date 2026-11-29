@@ -249,3 +249,12 @@ What changed:
 - **Location as facts:** where_am_i gives the nearest place, the distance and the fix's accuracy; she judges what
   a vague fix means. When you ask, the phone (new app build) gets one precise GPS fix; the regular updates stay on
   Android's battery-saving quality.
+
+### v2.0.1 and v2.0.2 (Nov 29, afternoon)
+- A background task asks once per tool, not once per call (a calendar study asked fifteen times).
+- **Arrivals the phone watches itself:** places with something to do (read the list at the shop) are handed to
+  the phone with every check-in; Android's own proximity alerts notice crossing the place's saved radius between
+  the 3-minute location updates and tell the PC (/api/phone/place). No new thresholds: the place's own radius.
+- What fires at a place is said on the phone, shown in the windows and **texted on Telegram**.
+- A message with no E.V.A. window open on the phone goes through hands-free at its next check-in (like "find my
+  phone"); she says she won't hear back whether it went.

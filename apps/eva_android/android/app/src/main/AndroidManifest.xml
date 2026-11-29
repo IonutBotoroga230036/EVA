@@ -99,6 +99,8 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- v2.0.2: Android says the phone crossed a watched place's edge (EvaLocation.watch) -->
+        <receiver android:name=".PlaceAlert" android:exported="false"/>
     </application>
     <queries>
         <intent>

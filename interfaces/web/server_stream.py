@@ -637,14 +637,18 @@ async def phone_poll():
     from core import device
     device.LAST_POLL["ts"] = time.time()
     every = device.poll_every()                   # v1.3: 10 s right after an action, 40 s by day, 2 min at night
-    return {"actions": device.take_pending(), "every_s": every}
+    try:                                          # v2.0.2: the places the phone should watch for arrivals itself
+        from core import places
+        watch = places.get_places().watch_list()
+    except Exception:
+        watch = []
+    return {"actions": device.take_pending(), "every_s": every, "watch": watch}
 
 
 @app.post("/api/phone/location")
 async def phone_location(body: dict):
     """Nov 23: where the phone is {lat, lon, acc, ts}. Fires your place rules (reminders, actions) and answers
     {say, audio} for the phone to speak when it isn't showing E.V.A."""
-    import base64
     from core import places
     try:
         lat, lon = float(body["lat"]), float(body["lon"])
@@ -655,6 +659,25 @@ async def phone_location(body: dict):
         return JSONResponse({"detail": "out of range"}, status_code=400)
     ts = body.get("ts")
     fired = places.get_places().update(lat, lon, acc, float(ts) if isinstance(ts, (int, float)) else None)
+    return {**(await _place_rules_fired(fired)), "watch": places.get_places().watch_list()}
+
+
+@app.post("/api/phone/place")
+async def phone_place(body: dict):
+    """v2.0.2: the phone's own proximity alert says it entered or left a watched place (Android checks that itself,
+    between the 3-minute location updates). Same rules, same answer as a location update."""
+    from core import places
+    name = str(body.get("place") or "")
+    fired = places.get_places().crossed(name, bool(body.get("entering")))
+    logger.info(f"PLACES: the phone says it {'entered' if body.get('entering') else 'left'} {name or '?'}"
+                f"{f', {len(fired)} rule(s)' if fired else ''}")
+    return {**(await _place_rules_fired(fired)), "watch": places.get_places().watch_list()}
+
+
+async def _place_rules_fired(fired: list) -> dict:
+    """Run what he asked for at a place, say it on the phone and in E.V.A.'s windows, and (v2.0.2) text it to
+    him on Telegram, so the list is there to read in the shop."""
+    import base64
     lines = []
     for f in fired:
         r = f["rule"]
@@ -670,6 +693,12 @@ async def phone_location(body: dict):
         return {"ok": True, "say": "", "audio": ""}
     text = " ".join(lines)
     await broadcast(text)
+    bridge = telegram_active()
+    if bridge is not None:
+        try:
+            await bridge.notify(text)
+        except Exception as e:
+            logger.warning(f"PLACES: couldn't text it ({e})")
     tts = get_tts()
     wav = await asyncio.to_thread(tts.synth, text) if tts else None
     return {"ok": True, "say": text, "audio": base64.b64encode(wav).decode() if wav else ""}
