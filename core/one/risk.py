@@ -37,7 +37,7 @@ TELL = {  # changes in his own space, mostly undoable
     "project_start", "project_note", "project_add_part", "project_answer", "project_switch", "place_remember",
     "place_reminder", "later_cancel", "meeting_todos_add", "test_mode", "focus_mode", "do_not_disturb", "keep_listening",
     "open_app", "open_website", "open_file", "open_shown", "open_settings", "spotify_play", "spotify_queue",
-    "spotify_volume", "media_control", "set_volume", "lights_power", "lights_set", "set_mood", "create_mood",
+    "spotify_volume", "media_control", "set_volume", "set_brightness", "lights_power", "lights_set", "set_mood", "create_mood",
     "phone_ring", "phone_alarm", "phone_timer", "phone_volume", "phone_stay_dark", "phone_ask_unlock",
     "send_to_phone", "set_brain_mode", "use_computer", "change_setting", "undo", "make_skill", "run_skill",
     "schedule_later", "memoir_start", "memoir_stop", "memoir_pause", "memoir_add",

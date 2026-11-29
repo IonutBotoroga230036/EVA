@@ -3,7 +3,7 @@
 import json
 
 from core import tempo
-from core.google_api import NeedAuth, auth_message, get_google
+from core.google_api import NeedAuth, auth_message, get_google, reconnect, sign_in_expired
 
 TOOLS = [
     {"type": "function", "function": {
@@ -65,8 +65,12 @@ def _run(fn, *a, **k):
     try:
         out = fn(get_google(), *a, **k)
     except NeedAuth:
-        return {"result": json.dumps({"error": "not connected to Google"}), "say": auth_message(), "exact": True}
+        say = auth_message()
+        return {"result": json.dumps({"error": "not connected to Google", "done_already": say}), "say": say,
+                "exact": True}
     except Exception as e:
+        if sign_in_expired(e):
+            return reconnect(e)
         return {"result": json.dumps({"error": str(e)}), "say": f"Google didn't answer, sir: {str(e)[:120]}.",
                 "exact": True}
     res = {"result": json.dumps({k: v for k, v in out.items() if k not in ("say", "widget", "undo")}, default=str),

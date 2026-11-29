@@ -1565,7 +1565,10 @@ class Connection:
             await self.send({"type": "widget", "data": widget, "proactive": True})
         await self.send({"type": "final", "text": text, "proactive": True, **({} if speak else {"silent": True})})
         self.orch.history.append({"role": "assistant", "content": text})     # so "snooze it" has context
-        await self._chat_add("eva", text, proactive=True)
+        # v1.3.3, Nov 29: the window that only shows it and the one that says it were on the same chat, so the
+        # chat got the line twice. The one that says it writes it down.
+        if speak or not any(c is not self and getattr(c, "chat_id", None) == self.chat_id for c in CONNECTIONS):
+            await self._chat_add("eva", text, proactive=True)
         if not speak:
             logger.info(f"EVA (shown): {text}")
             return

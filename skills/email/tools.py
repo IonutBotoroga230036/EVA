@@ -4,7 +4,7 @@ import json
 import re
 
 from core import scribe
-from core.google_api import NeedAuth, auth_message, get_google
+from core.google_api import NeedAuth, auth_message, get_google, reconnect, sign_in_expired
 from core.prompt_builder import about_lines
 from core.settings import local_cfg
 
@@ -61,8 +61,12 @@ def _guarded(fn, *a, exact=True, **k):
     try:
         return _wrap(fn(_google(), *a, **k), exact)
     except NeedAuth:
-        return {"result": json.dumps({"error": "not connected to Google"}), "say": auth_message(), "exact": True}
+        say = auth_message()
+        return {"result": json.dumps({"error": "not connected to Google", "done_already": say}), "say": say,
+                "exact": True}
     except Exception as e:
+        if sign_in_expired(e):
+            return reconnect(e)
         return {"result": json.dumps({"error": str(e)}), "say": gmail_error(e), "exact": True}
 
 

@@ -227,13 +227,18 @@ class Places:
         fix = self.fresh()
         if not fix:
             return {"at": None, "near": None, "fix": None}
-        best = None
+        best, inside = None, None
+        # v1.3.3, Nov 29 01:19: at home, the phone's fix was 130 m off and she said he wasn't at a saved place.
+        # A fix is "within acc metres": if the place is inside that circle, he may well be there.
+        acc = min(float(fix.get("acc") or 0.0), 250.0)
         for name, p in self.data["places"].items():
             d = meters((fix["lat"], fix["lon"]), (p["lat"], p["lon"]))
-            if d <= p["radius"]:
-                return {"at": name, "near": (name, d), "fix": fix}
+            if d <= p["radius"] + acc and (inside is None or d < inside[1]):
+                inside = (name, d)
             if name != "car" and (best is None or d < best[1]):
                 best = (name, d)
+        if inside:
+            return {"at": inside[0], "near": inside, "fix": fix}
         return {"at": None, "near": best, "fix": fix}
 
     def set_tracking(self, on: bool) -> None:

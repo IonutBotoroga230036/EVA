@@ -47,6 +47,7 @@ pillow>=10.0         # screenshot resizing
 playwright>=1.55      # v0.7 her own browser; then: python -m playwright install chromium
 pycaw; sys_platform == "win32"    # exact system volume (new EndpointVolume API)
 comtypes; sys_platform == "win32"
+screen-brightness-control>=0.27.2; sys_platform == "win32"    # v1.3.3: screen brightness in one call
 kokoro               # local TTS, wired into streaming in the next milestone
 pytest>=8.0
 pytest-asyncio>=0.24

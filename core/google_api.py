@@ -63,6 +63,11 @@ def load_creds():
             return creds
         except Exception as e:
             logger.warning(f"GOOGLE: token refresh failed ({e}); a new sign-in is needed")
+            if sign_in_expired(e):                      # dead for good: stop refreshing it every few seconds
+                try:
+                    TOKEN.replace(TOKEN.with_name("token.expired.json"))
+                except Exception:
+                    pass
     return None
 
 
@@ -107,6 +112,26 @@ def auth_message() -> str:
     return ("I need to connect to your Google account first, sir. I've opened the sign-in page in your browser. "
             "Approve it, then ask me again." if started else
             "The Google sign-in page is already open, sir. Approve it, then ask me again.")
+
+
+def sign_in_expired(e: BaseException) -> bool:
+    """Nov 29 09:17: the refresh token was revoked (Google expires it after 7 days for an app in Testing). Every
+    call failed with invalid_grant and she told him to look in 'Settings Security 2-Step Verification'."""
+    return "invalid_grant" in str(e)
+
+
+def reconnect(e: BaseException | None = None) -> dict:
+    """The sign-in is gone: forget it, open the sign-in page, and say so in the tool result itself."""
+    global _client
+    _client = None
+    try:
+        if TOKEN.exists():
+            TOKEN.replace(TOKEN.with_name("token.expired.json"))     # the dead one would be refreshed again and again
+    except Exception:
+        pass
+    say = auth_message()
+    return {"result": __import__("json").dumps({"error": "Google sign-in expired", "done_already": say}),
+            "say": say, "exact": True}
 
 
 def _iso(dt: datetime) -> str:

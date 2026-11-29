@@ -197,3 +197,21 @@ are gone. The listener is v1.1's again: what the mic hears is compared with what
 long stories are read in pieces, and while a story records nothing is taken for her voice (she's quiet then).
 Also: local_first really hands over after 25 s now (the deadline holds during a long local step, and
 config/settings.yaml no longer says 150).
+
+## v1.3.3: fixes from the 29 Nov logs (no new rules about timing)
+
+- **Brightness**: "turn down the brightness" matched the volume reflex ("A little quieter, sir." six times), then
+  three computer tasks (0.09 to 0.13 euro each) dragged the slider while she told him to do it himself. Now
+  `set_brightness` sets it in one call (screen-brightness-control), as a reflex and as a brain tool. The volume
+  reflex only fires when the sentence names nothing but the sound.
+- **Her voice on the phone**: the phone mic has no echo cancellation (media mode). Her reply began while she spoke,
+  the follow-up window opened when she finished, and the reply counted as his. Speech that began over her voice is
+  now judged by her name only, whenever it ends (the rule media mode always meant to have).
+- **Long answers went silent**: after a sentence that sounded like a promise ("I'm setting ..."), everything after
+  it waited for a tool call; with none, it was dropped. An answer that passes its checks is now spoken whole.
+- **Google sign-in expired** (invalid_grant): she opens the sign-in page herself and says so; the dead token is set
+  aside so it isn't refreshed every few seconds.
+- **Home**: a vague fix (130 m off, 150 m accuracy) counts as home when home is inside the fix's circle.
+- A line shown in one window and said in another is written to the chat once; "Done, sir." isn't said twice.
+- Prompt: do it yourself (never tell him to do what a tool does), talk first when he wants to talk something
+  through, keep answers short.

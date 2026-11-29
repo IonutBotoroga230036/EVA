@@ -1102,6 +1102,12 @@ def fast_path(text: str, belt: ToolBelt) -> tuple[str, dict] | None:
         place = place_from(t)
         return "get_weather", ({"city": place} if place else {})
 
+    # v1.3.3, Nov 29 02:08: "turn down the brightness" became "A little quieter, sir." six times in a row
+    if belt.has("set_brightness"):
+        from core.brightness import from_words as _bright
+        b = _bright(t)
+        if b:
+            return "set_brightness", b
     simple = [
         (r"what time is it|what'?s the time|^\s*time\s*\??$", "get_datetime", {}),
         (r"\bvolume up\b|\blouder\b|\bturn (?:(?:it|this|that|the music|the volume|the sound) )?up\b",
@@ -1117,8 +1123,25 @@ def fast_path(text: str, belt: ToolBelt) -> tuple[str, dict] | None:
     ]
     for rx, tool, args in simple:
         if belt.has(tool) and re.search(rx, t, re.I):
+            if tool == "media_control" and args.get("action") in ("volup", "voldown") and _names_something_else(t):
+                continue                       # "turn down the heating": not the volume, the brain decides
             return tool, args
     return None
+
+
+_SOUND_WORDS = {"the", "a", "an", "it", "this", "that", "volume", "music", "sound", "song", "audio", "bit",
+                "little", "tiny", "please", "can", "could", "would", "you", "now", "more", "some", "again", "eva",
+                "for", "me", "up", "down", "sir", "just", "of", "my", "too", "loud", "quiet", "slightly", "lot",
+                "turn", "lower", "louder", "quieter", "volume", "speakers", "speaker", "spotify"}
+
+
+def _names_something_else(t: str) -> bool:
+    """'turn it down a bit' is the volume; 'turn down the brightness of my monitor' names something else."""
+    m = re.search(r"\b(?:turn|lower)\b(.*)$", t, re.I)
+    if not m:
+        return False
+    words = re.findall(r"[a-z']+", m.group(1).lower())
+    return any(w not in _SOUND_WORDS for w in words)
 
 
 # ============================================================ orchestrator

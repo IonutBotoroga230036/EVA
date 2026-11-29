@@ -490,8 +490,10 @@ class OneBrain:
                     text = self._strip_bad(text, gathered) or "I didn't get that done, sir. Tell me again and I'll " \
                                                                "do it properly."
                     self._replaced = True
-                elif speech.held and not self._replaced:
-                    yield {"type": "token", "text": " ".join(speech.held) + " "}
+                elif (speech.held or speech.promised) and not self._replaced:
+                    # v1.3.3, Nov 29 09:26: everything after a promise-like sentence waited, and with no tool after
+                    # it the wait was dropped, so long answers went silent. The answer passed its checks: say it all.
+                    yield {"type": "token", "text": " ".join(speech.held + speech.promised) + " "}
                 if not text:
                     text = "Sorry, sir, I lost my words there. Say that again?"
                 logger.info(f"BRAIN: answered after {step_no + 1} step{'s' if step_no else ''} ({res.model}, "

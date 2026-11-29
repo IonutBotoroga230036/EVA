@@ -767,6 +767,8 @@ class Manager:
                 self.store.save(t)
                 live.emit(t, "status")
                 say = spoken(t.summary)
+                # v1.3.3: "Sir, the brightness to max is done. Done, sir. Brightness is now at 100, sir."
+                say = re.sub(r"^\s*(?:done|finished|all done)[,.!]?\s*(?:sir[.!,]?)?\s*", "", say, flags=re.I) or say
                 files = ""
                 if t.files:
                     files = " The files are in your E.V.A. folder" + (

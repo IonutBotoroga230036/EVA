@@ -350,7 +350,10 @@ class Listener:
             if armed:
                 await self._emit({"type": "listen", "state": "noise"})
             return
-        if utt.over_her and not armed:
+        # v1.3.3, Nov 29 01:13: on the phone (no echo cancellation) her own reply began over her voice, the
+        # follow-up window opened when she finished, and the whole reply counted as his. Speech that began over
+        # her voice is judged by her name only, whenever it ends.
+        if utt.over_her and not utt.woke:
             pcm = b"".join(utt.chunks)                                # over her voice: only her name counts
             await self._jobs.put((pcm, False, 0.0, True))
             return

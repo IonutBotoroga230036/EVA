@@ -66,6 +66,7 @@ ACK_PHRASES = {            # v0.8: say what she's doing, not "let me check" ever
     "open_website": "One moment, sir.",
     "media_control": None,        # instant; the confirmation is the answer
     "set_volume": None,
+    "set_brightness": None,
     "get_datetime": None,
     "_default": "One moment, sir.",
 }
@@ -948,6 +949,15 @@ REGISTRY.update(_places.FUNCTIONS)
 GUARDS.update(_places.GUARDS)
 ACTION_TOOLS |= _places.ACTIONS
 EXACT_TOOLS |= _places.EXACT
+
+# ---------------------------------------------------------------- screen brightness (v1.3.3, Nov 29)
+from core import brightness as _brightness  # noqa: E402
+
+TOOL_SCHEMAS += _brightness.SCHEMAS
+REGISTRY.update(_brightness.FUNCTIONS)
+GUARDS.update(_brightness.GUARDS)
+ACTION_TOOLS |= _brightness.ACTIONS
+EXACT_TOOLS |= _brightness.EXACT
 
 # ---------------------------------------------------------------- meetings (Nov 23)
 from core import meetings as _meetings  # noqa: E402

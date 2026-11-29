@@ -37,7 +37,7 @@ DEFAULTS: dict[str, Any] = {
     "max_tokens": 3000,
     "history_turns": 10,
     "corrections": 1,                      # times she's asked to fix an answer that fails a check
-    "reflexes": ["lights_power", "lights_set", "set_volume", "media_control", "spotify_volume", "spotify_play",
+    "reflexes": ["lights_power", "lights_set", "set_volume", "set_brightness", "media_control", "spotify_volume", "spotify_play",
                  "phone_ring", "focus_mode", "test_mode", "keep_listening", "task_cancel", "task_pause",
                  "task_resume", "get_datetime", "phone_timer", "set_mood", "do_not_disturb"],
 }
