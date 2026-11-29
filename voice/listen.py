@@ -57,11 +57,6 @@ class ListenConfig:
     barge_in_secs: float = 0.6          # sustained speech needed to stop her mid-sentence
     command_window_secs: float = 8.0    # after "Eva" alone, or a tap on the mic
     echo_secs: float = 20.0             # how long her own words count as possible echo
-    tail_mute_secs: float = 0.8         # v1.3: phone media mode: no new utterance starts this soon after her voice
-    short_ms: int = 1800                # v1.3: a short command (under 1.8 s of speech) ...
-    short_patience_secs: float = 0.25   # ... waits only this long after Smart Turn says he's done
-    echo_tail_secs: float = 2.0         # v1.2: speech starting later than this after her voice stopped may be him
-                                        # (v1.2.2: only short phrases; 5+ of her own words in order are always echo)
     wake_words: tuple[str, ...] = ("eva", "eve", "ava", "iva", "evah")
     wake_phrase: str = "Yes, sir?"
     carry_secs: float = 8.0             # "and..." waits this long for the rest of the sentence
@@ -78,7 +73,7 @@ class ListenConfig:
             if key in cfg:
                 setattr(c, key, int(cfg[key]))
         for key in ("max_utterance_secs", "max_pause_secs", "barge_in_secs", "command_window_secs", "echo_secs",
-                    "patience_secs", "carry_secs", "tail_mute_secs", "short_patience_secs"):
+                    "patience_secs", "carry_secs"):
             if key in cfg:
                 setattr(c, key, float(cfg[key]))
         if "barge_in" in cfg:
@@ -120,15 +115,6 @@ def _norm(text: str) -> str:
     return " ".join(_WORD.findall(text.lower()))
 
 
-def _in_order(heard: list, said: list) -> float:
-    """How much of what was heard appears in her sentence, in the same order (0..1)."""
-    if not heard or not said:
-        return 0.0
-    from difflib import SequenceMatcher
-    m = SequenceMatcher(None, heard, said, autojunk=False)
-    return sum(b.size for b in m.get_matching_blocks()) / len(heard)
-
-
 _TRAILING = re.compile(r"(?:\.\.\.|\u2026)\s*$|\b(?:and|or|but|so|also|then|because|like|plus|can you|could you|"
                        r"would you|will you|and can you|and also|can you also|"
                        r"uh+|um+|uhm+|erm|er|hmm+|ah+|you know|i mean|so like|sort of|the|an)\s*[,.\-]?\s*$", re.I)     # v1.1: "uh", "so like", "the..." = still talking
@@ -160,7 +146,6 @@ class _Utterance:
     over_her: bool = False                  # started while her voice played, in wake-barge mode
     peeked_ms: float = 0.0                  # wake-barge mode: speech already checked for "Eva"
     ending_at: float = 0.0                  # v1.1: Smart Turn said done; ends here unless he talks again
-    near_her: bool = True                   # v1.2: began while her voice played or right after (echo possible)
 
 
 class Listener:
@@ -185,7 +170,7 @@ class Listener:
         self._pending = b""
         self._vad_speaking = False
         self._utt: Optional[_Utterance] = None
-        self._said: deque[tuple[float, str]] = deque(maxlen=40)   # v1.2.2: a long answer has many sentences
+        self._said: deque[tuple[float, str]] = deque(maxlen=4)
         self._jobs: asyncio.Queue = asyncio.Queue()
         self._worker: Optional[asyncio.Task] = None
         self.failed = False                 # Whisper could not load: the client should fall back
@@ -195,8 +180,6 @@ class Listener:
         self._carry: Optional[tuple[float, str]] = None
         self._over: dict = {}
         self.settings_source: Optional[Callable[[], dict]] = None     # v1.1: the settings, re-read per utterance
-        self._quiet_since = 0.0             # v1.2: when her voice last stopped playing
-        self._speak_known = False           # the client reports when she speaks (else every utterance may be echo)
 
     def _refresh(self) -> None:
         """New settings from the window (patience, pause length) and the biography's overrides, at each new
@@ -238,9 +221,6 @@ class Listener:
             self._said.append((self.clock(), _norm(text)))
 
     async def set_speaking(self, on: bool) -> None:
-        self._speak_known = True
-        if self.speaking and not on:
-            self._quiet_since = self.clock()
         self.speaking = bool(on)
         if not on and self._utt is not None and self._utt.barge == "duck":
             self._utt.barge = None          # she finished first: judge it as a normal utterance
@@ -298,14 +278,9 @@ class Listener:
         silence_done = self.turn.append(chunk, speaking)
         utt = self._utt
 
-        if (speaking and not was and utt is None and self.barge_mode == "wake" and not self.speaking
-                and self._speak_known and now - self._quiet_since < self.cfg.tail_mute_secs):
-            speaking = False         # v1.3: the phone (no echo cancelling): the end of her voice is still arriving
         if speaking and not was and utt is None:                      # a new utterance begins
             self._refresh()
             utt = self._utt = _Utterance(started=now, chunks=list(self._ring))
-            utt.near_her = (not self._speak_known or self.speaking
-                            or now - self._quiet_since <= self.cfg.echo_tail_secs)
             if self.speaking and self.barge_mode == "wake":
                 utt.over_her = True                                   # judged by her name only, never ducked
             elif self.speaking and self.cfg.barge_in:
@@ -338,8 +313,6 @@ class Listener:
                 utt.ending_at = 0.0
             if was and not speaking:                                  # VAD heard them stop
                 if await self.turn.analyze():
-                    if patience > 0 and utt.speech_ms < self.cfg.short_ms and not self._over:
-                        patience = min(patience, self.cfg.short_patience_secs)    # v1.3: "lights on" ends sooner
                     if patience > 0:
                         utt.ending_at = now + patience
                     else:
@@ -388,7 +361,7 @@ class Listener:
             self.disarm()                                             # one command per window
             await self._emit({"type": "listen", "state": "end"})
         pcm = b"".join(utt.chunks)
-        await self._jobs.put((pcm, armed, window_end, False, utt.near_her))
+        await self._jobs.put((pcm, armed, window_end))
 
     async def _early_wake(self, utt: "_Utterance", pcm: bytes, anywhere: bool = False) -> None:
         """Wake mode: transcribe the first second or two while you're still talking. If it starts with her name,
@@ -421,7 +394,6 @@ class Listener:
             job = await self._jobs.get()
             pcm, armed, window_end = job[:3]
             over_her = len(job) > 3 and job[3]
-            near_her = job[4] if len(job) > 4 else True
             try:
                 audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768.0
                 try:
@@ -434,14 +406,14 @@ class Listener:
                 if over_her:
                     await self._handle_over_her(text)
                 else:
-                    await self._handle_text(text, armed, window_end, near_her)
+                    await self._handle_text(text, armed, window_end)
             except Exception as e:                                   # one bad utterance must not end listening
                 logger.exception(f"ECHO: utterance handling failed: {e}")
             finally:
                 self._jobs.task_done()
 
     def _transcribe(self, audio) -> str:
-        """v1.2: long speech (a story) in pieces of at most ~24 s, cut where he paused."""
+        """v1.2: long speech (a story) in pieces that each fit one Whisper window, cut where he paused."""
         from voice.stt import split_long
         pieces = split_long(audio)
         if len(pieces) == 1:
@@ -454,9 +426,10 @@ class Listener:
         """Wait until every finished utterance has been transcribed and handled (tests, shutdown)."""
         await self._jobs.join()
 
-    async def _handle_text(self, text: str, armed: bool, window_end: float, near_her: bool = True) -> None:
+    async def _handle_text(self, text: str, armed: bool, window_end: float) -> None:
         now = self.clock()
-        if not text or self._is_echo(text, near_her):
+        if not text or (self._is_echo(text) and not self._over):     # while a story records she stays quiet:
+                                                                      # "that's the end" is always his
             if text:
                 logger.info(f"ECHO: dropped as her own echo: {text!r}")
             if armed:
@@ -510,28 +483,15 @@ class Listener:
         logger.info(f"ECHO heard: {text}")
         await self.on_command(text)
 
-    def _is_echo(self, text: str, near_her: bool = True) -> bool:
-        """Is this her own voice coming back through the mic?
-
-        v1.2.2 (Nov 28, 11:54: "she is hearing herself and using her text as input"): v1.2 trusted timing alone, so
-        her late audio (queued behind the "she stopped" message, or a gap between her sentences) passed as his.
-        Now: five or more of her recent words in order are always echo (Whisper may change a word or two); a short
-        phrase of hers ("that's the end", "yes, go ahead") is his when it starts a few seconds after she stopped.
-        Her sentences count while she speaks and for echo_secs after her voice stops."""
+    def _is_echo(self, text: str) -> bool:
         n = _norm(text)
         if not n:
             return True
         if n == _norm(self.cfg.wake_phrase):
             return True
         now = self.clock()
-        voice = now if self.speaking else self._quiet_since
-        heard = n.split()
         for t, said in self._said:
-            if now - max(t, voice) > self.cfg.echo_secs:
-                continue
-            if len(heard) >= 2 and n in said and (near_her or len(heard) >= 5):
-                return True
-            if len(heard) >= 5 and _in_order(heard, said.split()) >= 0.8:
+            if now - t <= self.cfg.echo_secs and len(n.split()) >= 2 and n in said:
                 return True
         return False
 

@@ -67,50 +67,26 @@ def run_async(fn):
     return asyncio.run(fn())
 
 
-def test_his_words_after_she_stopped_speaking_are_not_her_echo():
-    """01:00:13: she said 'say "that's the end"', he said it three seconds later, and it was dropped as echo."""
+def test_that_s_the_end_is_his_while_a_story_records(monkeypatch):
+    """01:00:13: she said 'say that's the end', he said it, and it was dropped as her own echo. While a story
+    records she stays quiet (only soft tones), so nothing he says then is taken for her voice."""
+    import voice.listen as vl
     stt = FakeSTT("That's the end.", "That's the end.")
 
     async def go():
         lst, log, clock = make(stt)
         lst.said("Would you like to keep going, or say that's the end and I'll file it?")
-        await lst.set_speaking(True)
         lst.arm(10)
-        await lst.feed(speech(30) + silence(100))           # while her voice plays: her own echo
+        await lst.feed(speech(30) + silence(100))             # not recording: her own words, dropped
         await lst.idle()
         before = list(log["commands"])
-        await lst.set_speaking(False)
-        clock.t += 3.0
+        monkeypatch.setattr(vl, "_live_overrides", lambda: {"patience_secs": 2.5})
         lst.arm(10)
-        await lst.feed(speech(30) + silence(100))           # three seconds after she stopped: him
+        await lst.feed(speech(30) + silence(150))             # recording a story: his
         await lst.idle()
         return before, log["commands"]
     before, after = run_async(go)
     assert before == [] and after == ["That's the end."]
-
-
-def test_her_late_or_misheard_voice_is_still_her_echo():
-    """v1.2.2, 11:54: her own sentences came back as his input when they arrived after the 'she stopped' message."""
-    stt = FakeSTT("I checked your calendar and the train leaves at twelve oh nine from platform six",
-                  "the train leaves at 12 oh nine from platform six",
-                  "Move the train to 12:09.")
-
-    async def go():
-        lst, log, clock = make(stt)
-        for i in range(6):                                    # a long answer, many sentences
-            lst.said(f"Sentence number {i} of a long answer about nothing much at all.")
-        lst.said("I checked your calendar, and the train leaves at twelve oh nine from platform six.")
-        for i in range(6):
-            lst.said(f"Another sentence {i} that came after it in the same answer.")
-        await lst.set_speaking(True)
-        await lst.set_speaking(False)
-        clock.t += 4.0                                        # her audio arrives late: "she stopped" came first
-        for _ in range(3):
-            lst.arm(10)
-            await lst.feed(speech(30) + silence(100))
-            await lst.idle()
-        return log["commands"]
-    assert run_async(go) == ["Move the train to 12:09."]       # the two echoes dropped, his own words kept
 
 
 def test_an_answer_to_her_question_goes_into_the_chapter(monkeypatch, tmp_path):

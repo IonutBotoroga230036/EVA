@@ -327,7 +327,7 @@ one:                                   # v1.0 one brain (docs/ONE_BRAIN.md): one
   local_fallback_model: ""             # empty = inference.local.decision_model, used until the one above is pulled
   local_think: true                    # thinking steps on the local model (slower, better); shown in the window
   local_tools: 22                      # tools the local model sees per turn (find_tools gives it more)
-  local_timeout_s: 150                 # then Claude takes the turn (local_first) or she says what's wrong
+  local_timeout_s: 25                  # v1.3.2: local_first gives the local model this long, then Claude takes over
   cloud_model: "claude-haiku-5-5"
   hard_model: "claude-sonnet-5-5"      # when she calls think_harder
   cloud_effort: "low"

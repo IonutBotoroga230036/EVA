@@ -156,7 +156,7 @@ class OneBrain:
             self._local = LocalBackend(loc["base_url"], want, c.get("local_fallback_model") or loc["decision_model"],
                                        think=bool(c.get("local_think", True)), num_ctx=int(c.get("local_ctx", 12288)),
                                        keep_alive=loc.get("keep_alive", "30m"),
-                                       timeout_s=float(c.get("local_timeout_s", 150)))
+                                       timeout_s=180.0)      # pure local may be slow; local_first has its own deadline
         return self._local
 
     def cloud(self) -> CloudBackend:
@@ -369,7 +369,7 @@ class OneBrain:
             max_tokens = max(max_tokens, min(16000, int(minutes * 140 * 1.45) + 1500))
         t0 = time.time()
         for step_no in range(int(c["max_steps"])):
-            if kind == "local" and time.time() - t0 > float(c.get("local_timeout_s", 150)) and can_hand_over:
+            if kind == "local" and time.time() - t0 > float(c.get("local_timeout_s", 25)) and can_hand_over:
                 self._outcome = ("handover", "the local model is taking too long", cost)
                 return
             q: asyncio.Queue = asyncio.Queue()
@@ -389,7 +389,20 @@ class OneBrain:
             try:
                 while True:
                     getter = asyncio.ensure_future(q.get())
-                    done, _ = await asyncio.wait({call, getter}, return_when=asyncio.FIRST_COMPLETED)
+                    # v1.3.2, Nov 29 00:51: one local thinking step took 54 to 76 s and the 25 s limit was only
+                    # checked between steps. With local_first, the local step gets a deadline: past it, and with
+                    # nothing said yet, Claude takes the turn.
+                    left = None
+                    if kind == "local" and can_hand_over and not spoke:
+                        left = max(0.05, t0 + float(c.get("local_timeout_s", 25)) - time.time())
+                    done, _ = await asyncio.wait({call, getter}, timeout=left, return_when=asyncio.FIRST_COMPLETED)
+                    if not done:
+                        getter.cancel()
+                        call.cancel()
+                        logger.warning(f"BRAIN: the local model took longer than {c.get('local_timeout_s', 25)} s; "
+                                       f"Claude takes it")
+                        self._outcome = ("handover", "the local model was too slow", cost)
+                        return
                     if getter in done:
                         what, t = getter.result()
                         if what == "think":

@@ -52,41 +52,13 @@ def test_haiku_asks_again_sooner():
     assert first_byte_timeout("claude-sonnet-5-5", 60) > 10            # tasks keep their patience
 
 
+@pytest.mark.one_brain
 def test_a_slow_tool_says_one_moment(eva, monkeypatch):
     import core.orchestrator_hybrid as orch_mod
     monkeypatch.setattr(orch_mod, "ack_after", lambda: 0.0)
     script(eva, [Step(calls=[call("get_weather", day="tomorrow")]), Step(text="Light rain, sir.")])
     _, events = say(eva, "Do I need an umbrella?")
     assert [e["text"] for e in events if e["type"] == "ack"] == ["Checking the weather, sir."]
-
-
-def test_short_commands_end_sooner():
-    async def go():
-        lst, log, clock = make(FakeSTT("lights on"), patience_secs=0.7)
-        lst.arm(10)
-        await lst.feed(speech(25) + silence(12))        # 0.8 s of speech, then 0.38 s: over the short wait only
-        await lst.idle()
-        return log["commands"]
-    assert run_async(go) == ["lights on"]
-
-
-def test_the_end_of_her_voice_on_the_phone_never_starts_a_turn():
-    async def go():
-        lst, log, clock = make(FakeSTT("Want me to start?", "go ahead"))
-        lst.barge_mode = "wake"
-        await lst.set_speaking(True)
-        await lst.set_speaking(False)
-        lst.arm(10)
-        await lst.feed(speech(15))                       # still arriving 0.5 s after "she stopped": ignored
-        await lst.feed(silence(100))
-        await lst.idle()
-        first = list(log["commands"])
-        clock.t += 1.0
-        await lst.feed(speech(30) + silence(100))        # him, a second later
-        await lst.idle()
-        return first, log["commands"]
-    first, after = run_async(go)
-    assert first == [] and after == ["Want me to start?"]
 
 
 # ---------------------------------------------------------------- cost: her own tools instead of tasks
@@ -394,7 +366,9 @@ def test_the_brain_switch_in_the_window_reaches_her_brain(monkeypatch, tmp_path)
 
 def test_local_first_hands_over_after_25_seconds():
     from core.one import DEFAULTS
+    import yaml
     assert DEFAULTS["local_timeout_s"] == 25
+    assert yaml.safe_load(Path("config/settings.yaml").read_text(encoding="utf-8"))["one"]["local_timeout_s"] == 25
 
 
 def test_memory_notes_use_her_own_local_model(monkeypatch):
@@ -421,3 +395,45 @@ def test_a_real_request_after_the_phones_wake_word_still_runs():
     src = Path("interfaces/web/server_stream.py").read_text(encoding="utf-8")
     assert "len(re.findall(r\"[A-Za-z']+\", text)) < 3" in src
     assert len(re.findall(r"[A-Za-z']+", "ZippZapp.")) < 3 <= len(re.findall(r"[A-Za-z']+", "Do you know where I am?"))
+
+
+@pytest.mark.one_brain
+def test_a_slow_local_step_hands_over_at_the_deadline(eva, monkeypatch):
+    """v1.3.2, Nov 29 00:51: one local thinking step took 54 to 76 s in 'auto'; the limit was only checked between
+    steps. Now the step itself has the deadline."""
+    from core import one
+    from core.one.backends import ScriptedBackend
+
+    class Slow(ScriptedBackend):
+        async def step(self, *a, **k):
+            await asyncio.sleep(5)
+            return Step(text="far too late")
+    local = Slow([], "qwen3.5:4b")
+    local.kind = "local"
+    cloud = ScriptedBackend([Step(text="You're at home, sir.")], "claude-haiku-5-5")
+    cloud.kind = "cloud"
+    eva.brain().backend_override = [local, cloud]
+    import core.one.loop as loop_mod
+    real = loop_mod.cfg
+    monkeypatch.setattr(loop_mod, "cfg", lambda: {**real(), "local_timeout_s": 0.3})
+    t = time.time()
+    reply, _ = say(eva, "where am I?")
+    assert reply == "You're at home, sir." and time.time() - t < 3
+
+
+
+
+def test_repeating_her_suggestion_later_is_him():
+    stt = FakeSTT("Set a reminder for 6 pm tonight please")
+
+    async def go():
+        lst, log, clock = make(stt)
+        lst.said("Should I set a reminder for 6 pm tonight?")
+        await lst.set_speaking(True)
+        await lst.set_speaking(False)
+        clock.t += 12.0
+        lst.arm(10)
+        await lst.feed(speech(30) + silence(100))
+        await lst.idle()
+        return log["commands"]
+    assert run_async(go) == ["Set a reminder for 6 pm tonight please"]

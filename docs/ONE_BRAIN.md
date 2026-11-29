@@ -108,8 +108,8 @@ suite still covers it (tests not marked `one_brain`).
   words were lost (00:53: three minutes came back as about forty seconds of text). Long speech is now cut at its
   quietest moment every 10 to 24 s (`voice/stt.py: split_long`) and read piece by piece, so nothing is skipped.
 - **His words aren't her echo.** "That's the end" three seconds after she said "say that's the end" was dropped
-  as her own voice. The echo guard now only looks at speech that began while she spoke or within 1.5 s after
-  (`listen.echo_tail_secs`).
+  as her own voice. While a story records she stays quiet, so nothing is checked for echo then. (v1.2 first did
+  this with timing rules; they let her hear herself and were removed in v1.3.2.)
 - **The biography takes his answers.** `memoir_add` puts his answer to her follow-up question (or "oh, and...")
   into the latest chapter and rewrites it; his exact words stay in sessions/. He is never listed under People.
 - **The checks:** an offer ("just say when you want the reminder set") is not a claim; "everyone else is busy"
@@ -147,11 +147,7 @@ v1.2.1: a correction may act when his sentence asked for an action ("move the tr
 moved it" and no tool call: the fix calls it). After "No, I was thinking." it still only fixes words, and if
 something looks wrong (the train is at 12:09, the calendar says 12:00) she says so and offers to fix it.
 
-v1.2.2 (28 Nov, 11:54: "she is hearing herself and using her text as input"): v1.2 let timing decide, and her late
-audio passed as his. Now five or more of her recent words in the same order are always echo, even with a word or
-two misheard; only a short phrase of hers ("that's the end") counts as his when it starts 2 s or more after her voice
-stopped. Her last 40 sentences count while she speaks and for 20 s after (before: the last 4, so a long answer's
-first sentences were forgotten before they finished playing).
+v1.2.2: replaced in v1.3.2 (see there).
 
 ## v1.3 (28 Nov, late): faster, cheaper, only what he said, the phone
 
@@ -163,8 +159,8 @@ about 0.2 cents each.
   connection, twice before every answer); the embedder keeps one connection; the same sentence is embedded once
   per turn; with Claude thinking, the local model isn't loaded at start (GPU room for Whisper and memory). Haiku is
   asked again after about 5 to 7 s without a first byte (it waited 11.6 s; every retry answered in 1 to 2 s).
-  Slow tools say a short line ("Checking the weather, sir.") after about 1.5 s when she hasn't spoken yet. Short
-  commands (under 1.8 s of speech) end after 0.25 s instead of the full patience. `TIMING:` shows the rest.
+  Slow tools say a short line ("Checking the weather, sir.") after about 1.5 s when she hasn't spoken yet. `TIMING:`
+  shows the rest.
 - **Cheaper.** restart_me (a helper process waits for the ports, starts the server in a new console; every open
   window reloads when /api/status "boot" changes), code_import (a file from her folder into her workshop, then
   code_apply), copy_my_file (inside her folder). task_start says plainly it's not for any of that. Tasks send 2
@@ -181,8 +177,7 @@ about 0.2 cents each.
   computer"). "Some music" with nothing to resume plays his liked songs; music paused elsewhere moves to where he
   asked. If Spotify isn't running there, she opens it (PC: the Spotify app; phone: the app's new open_uri action,
   so the app needs a rebuild) and waits up to 10 s for it.
-- **The phone.** Beeps when she starts and stops listening (Settings > Listening > Beeps). After her voice stops,
-  the phone's mic can't start a turn for 0.8 s (her last sentence still arriving). Away from home the follow-up
+- **The phone.** Beeps when she starts and stops listening (Settings > Listening > Beeps). Away from home the follow-up
   window is 6 s instead of 12. The hands-free service checks in every 40 s by day, 2 minutes at night, 10 s after
   something was waiting (was 20 s always). Whisper gets at most 15 hint words. A recording without "Eva" in it is
   not run as a command ("ZippZapp"). Proactive lines are spoken in one window, the one he talked to last.
@@ -195,3 +190,10 @@ local_first hands over to Claude after 25 s (was 150 s). Memory notes after a tu
 thinking off, so only one local model sits in the GPU (qwen2.5:3b was half on the CPU next to qwen3.5:4b). A phone
 recording without "Eva" in it still runs when it's a real request of three words or more (its "Hey Eva" fell
 before the recording); a word or two ("ZippZapp") still only opens listening.
+
+v1.3.2 (29 Nov, 01:00): back to simple. Her hearing herself began with v1.2, when the echo check was skipped by
+timing; the rules added after it (timing windows, fuzzy matching, a muted tail, a shorter wait for short commands)
+are gone. The listener is v1.1's again: what the mic hears is compared with what she said, always. Two things stay:
+long stories are read in pieces, and while a story records nothing is taken for her voice (she's quiet then).
+Also: local_first really hands over after 25 s now (the deadline holds during a long local step, and
+config/settings.yaml no longer says 150).

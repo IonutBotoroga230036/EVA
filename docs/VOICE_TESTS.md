@@ -490,7 +490,6 @@ First: `ollama pull qwen3.5:4b`, restart, and check the start-up has no `BRAIN: 
 |---|---|---|---|
 | 33.1 | Any question | `TIMING:` gone or under 1 s; first sound around 3 to 5 s | `ECHO: first sound` |
 | 33.2 | Talk to her, pause | A rising beep when she starts listening, a falling one when she stops | |
-| 33.3 | "Lights on" | Ends quickly after you stop | |
 | 33.4 | "Restart yourself" | A new console window, the page reloads, she's back | `RESTART:` |
 | 33.5 | "Change the orb colour to blue" | She finds the --violet tokens, workshop, asks once, restarts | `CODE:` lines, no `AGENT: task` |
 | 33.6 | From the phone: "play some music" | Spotify opens on the phone and plays your liked songs (after the app rebuild) | `TOOL spotify_play` |
