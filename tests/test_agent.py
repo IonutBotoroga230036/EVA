@@ -542,6 +542,20 @@ def test_personal_eva_tools_ask_even_for_reading():
     assert q and q.startswith("read with email_check")
 
 
+
+def test_one_yes_covers_a_tool_for_the_rest_of_the_task(monkeypatch):
+    """Nov 29 12:37: 'read with calendar_agenda?' fifteen times in one study, one per day."""
+    t = get_store().new("study my calendar")
+    h = hands_mod.Hands(t, get_store(), lambda *a: None)
+    monkeypatch.setattr(h, "_do", lambda name, args, what: {"result": "{}"})
+    q = h.needs_yes("use_eva_tool", {"tool": "calendar_agenda", "args": {"day": "2026-11-26"}})
+    assert q and q.startswith("read with calendar_agenda")
+    h.call("use_eva_tool", {"tool": "calendar_agenda", "args": {"day": "2026-11-26"}}, approved=True)
+    assert h.needs_yes("use_eva_tool", {"tool": "calendar_agenda", "args": {"day": "2026-11-25"}}) is None
+    h.call("use_eva_tool", {"tool": "message_reply", "args": {"text": "hi"}}, approved=True)
+    assert h.needs_yes("use_eva_tool", {"tool": "message_reply", "args": {"text": "hi again"}})   # sends still ask
+
+
 def test_numpy_works_in_the_sandbox():
     pytest.importorskip("numpy")
     t = get_store().new("numbers")

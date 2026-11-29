@@ -164,6 +164,8 @@ class Hands:
             tool = str(args.get("tool") or "")
             if tool in FREE_EVA_TOOLS:
                 return None                                          # the time, a sum, the weather: free
+            if f"eva:{tool}" in (self.task.grants or {}):
+                return None             # v2.0: he said yes to this tool once in this task (sending still asks)
             belt = self._belt()
             if tool in belt.actions or belt.needs_confirm(tool):
                 return f"use {tool}: {belt.describe(tool, dict(args.get('args') or {}))}"
@@ -211,6 +213,13 @@ class Hands:
             if q:
                 return ("ask", q)
         kind = KIND[name]
+        if approved and name == "use_eva_tool":
+            # v2.0, Nov 29 12:37: a calendar study asked "read with calendar_agenda?" fifteen times, one per day. One
+            # yes covers that tool for the rest of the task; sending as him or deleting for good still asks each time.
+            from core.one import risk
+            tool = str(args.get("tool") or "")
+            if tool and risk.judge(tool, dict(args.get("args") or {}), belt=self._belt())[0] != "ask":
+                self.task.grants[f"eva:{tool}"] = time.time()
         if kind not in ("look",):
             self.log_consent(kind, f"{name} {_json(args)[:200]}", "approved" if approved else
                              ("standing" if kind in consent.standing() or kind in self.task.grants else "logged"))
