@@ -84,7 +84,8 @@ def test_where_am_i_needs_a_fix():
     assert places.tool_where_am_i()["say"] == places.NO_FIX
     places.get_places().update(*HOME)
     places.tool_place_remember("home")
-    assert places.tool_where_am_i()["say"].startswith("You're at home, since ")
+    out = json.loads(places.tool_where_am_i()["result"])     # v2.0: facts for her to say, not a fixed line
+    assert out["at"] == "home" and out["there_since"] and out["distance_m"] == 0 and "accuracy_m" in out
 
 
 def test_when_from_words():

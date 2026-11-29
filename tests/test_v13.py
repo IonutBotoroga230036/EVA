@@ -130,14 +130,6 @@ def test_her_prompt_knows_where_her_window_is():
 
 
 # ---------------------------------------------------------------- only what he said
-def test_tell_me_the_time_is_an_offer_and_no_half_sentences():
-    from core.one.loop import _promises, split_sentences
-    t = ("Sir, I haven't set one about checking my response time, and the only reminder I have is the 6 p.m. one "
-         "about adding the sound to the app. If you want one for checking my response type, tell me the time and "
-         "I'll set it.")
-    assert not _promises(t)
-    assert len(split_sentences(t)) == 2 and split_sentences(t)[0].endswith("to the app.")
-    assert _promises("Checking your calendar now, sir.") and _promises("I'll open Trading 212.")
 
 
 # ---------------------------------------------------------------- places, trains, music
@@ -276,7 +268,7 @@ def test_the_phone_app_can_open_spotify():
     for base in ("android", "android_overlay"):
         kt = Path(f"apps/eva_android/{base}/app/src/main/kotlin/nl/ionut/eva_android/DeviceActions.kt").read_text()
         assert '"open_uri" ->' in kt and 'startsWith("spotify:")' in kt
-    assert "'ring', 'open']" in Path("interfaces/web/eva.html").read_text(encoding="utf-8")
+    assert "'ring', 'open', 'locate']" in Path("interfaces/web/eva.html").read_text(encoding="utf-8")
 
 
 # ---------------------------------------------------------------- the phone: battery, one voice, windows
@@ -358,17 +350,10 @@ def test_the_brain_switch_in_the_window_reaches_her_brain(monkeypatch, tmp_path)
     one.set_backend("local")
     c = TestClient(server_stream.app)
     assert c.post("/api/brain", json={"mode": "auto"}).status_code == 200
-    assert one.backend_choice() == "local_first"
+    assert one.backend_choice() == "auto"
     c.post("/api/brain", json={"mode": "cloud"})
     assert one.backend_choice() == "cloud"
     assert get_brain().mode() == "cloud"
-
-
-def test_local_first_hands_over_after_25_seconds():
-    from core.one import DEFAULTS
-    import yaml
-    assert DEFAULTS["local_timeout_s"] == 25
-    assert yaml.safe_load(Path("config/settings.yaml").read_text(encoding="utf-8"))["one"]["local_timeout_s"] == 25
 
 
 def test_memory_notes_use_her_own_local_model(monkeypatch):
@@ -395,32 +380,6 @@ def test_a_real_request_after_the_phones_wake_word_still_runs():
     src = Path("interfaces/web/server_stream.py").read_text(encoding="utf-8")
     assert "len(re.findall(r\"[A-Za-z']+\", text)) < 3" in src
     assert len(re.findall(r"[A-Za-z']+", "ZippZapp.")) < 3 <= len(re.findall(r"[A-Za-z']+", "Do you know where I am?"))
-
-
-@pytest.mark.one_brain
-def test_a_slow_local_step_hands_over_at_the_deadline(eva, monkeypatch):
-    """v1.3.2, Nov 29 00:51: one local thinking step took 54 to 76 s in 'auto'; the limit was only checked between
-    steps. Now the step itself has the deadline."""
-    from core import one
-    from core.one.backends import ScriptedBackend
-
-    class Slow(ScriptedBackend):
-        async def step(self, *a, **k):
-            await asyncio.sleep(5)
-            return Step(text="far too late")
-    local = Slow([], "qwen3.5:4b")
-    local.kind = "local"
-    cloud = ScriptedBackend([Step(text="You're at home, sir.")], "claude-haiku-5-5")
-    cloud.kind = "cloud"
-    eva.brain().backend_override = [local, cloud]
-    import core.one.loop as loop_mod
-    real = loop_mod.cfg
-    monkeypatch.setattr(loop_mod, "cfg", lambda: {**real(), "local_timeout_s": 0.3})
-    t = time.time()
-    reply, _ = say(eva, "where am I?")
-    assert reply == "You're at home, sir." and time.time() - t < 3
-
-
 
 
 def test_repeating_her_suggestion_later_is_him():

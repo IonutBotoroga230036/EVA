@@ -24,7 +24,7 @@ CONNECTIONS: set = set()
 # The window this turn came from (set by the server for each turn; worker threads inherit it). Nov 23: an alarm
 # asked from the overlay went to the app page sleeping in the background, which never answered.
 CURRENT: contextvars.ContextVar = contextvars.ContextVar("eva_window", default=None)
-PHONE_CAPS = ("alarm", "timer", "reply", "volume", "send", "location", "record", "ring", "open")
+PHONE_CAPS = ("alarm", "timer", "reply", "volume", "send", "location", "record", "ring", "open", "locate")
 # Nov 23: actions for the phone when no E.V.A. window is open on it. The hands-free service asks for them every
 # 20 s (GET /api/phone/poll); they expire after 2 minutes so a stale "ring" never goes off an hour later.
 PENDING: list = []

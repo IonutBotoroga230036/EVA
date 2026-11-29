@@ -34,8 +34,12 @@ def _guarded_import(name, globals=None, locals=None, fromlist=(), level=0):
 class Eva:
     """What a skill can do: call her tools."""
 
-    def call(self, tool, **args):
-        _out.write(json.dumps({"call": str(tool), "args": args}, default=str) + "\n")
+    def call(self, tool, args=None, **kw):
+        """eva.call("calendar_move", title="Shower", time="12:00") or eva.call("calendar_move", {...}): both work
+        (v2.0, Nov 29 10:26: a skill passed a dict and failed with 'takes 2 positional arguments')."""
+        merged = dict(args or {}) if isinstance(args, dict) else {}
+        merged.update(kw)
+        _out.write(json.dumps({"call": str(tool), "args": merged}, default=str) + "\n")
         _out.flush()
         line = _in.readline()
         if not line:

@@ -11,7 +11,7 @@ import core.orchestrator_hybrid as orch_mod
 from core import one
 from core.one import journal, made, risk
 from core.one.backends import BackendError, CloudBackend, LocalBackend, ScriptedBackend, Step
-from core.one.loop import OneBrain, _promises
+from core.one.loop import OneBrain
 
 pytestmark = pytest.mark.one_brain
 
@@ -169,42 +169,6 @@ def test_reflexes_are_instant_and_journaled(eva):
     assert rec["reflex"] and rec["steps"][0]["tool"] == "lights_power"
 
 
-def test_a_promise_without_a_tool_is_sent_back_to_fix(eva):
-    """Nov 27 19:55: 'Performing the web search for NVIDIA's stock price today, sir.' and nothing ran."""
-    b = script(eva, [Step(text="Performing the web search for NVIDIA's stock price today, sir."),
-                     Step(calls=[call("web_search", query="NVIDIA stock price")]),
-                     Step(text="NVIDIA is at 177.82 dollars, sir.")])
-    reply, events = say(eva, "what's the NVIDIA stock price?")
-    assert reply == "NVIDIA is at 177.82 dollars, sir."
-    assert "you said you'd do something" in b.calls_seen[1]["transcript"][-1]["text"]
-    assert not any(e["type"] == "token" and "Performing" in e["text"] for e in events)
-
-
-def test_a_made_up_number_is_sent_back(eva):
-    b = script(eva, [Step(calls=[call("web_search", query="NVIDIA stock price")]),
-                     Step(text="NVIDIA is at 125.00 dollars, sir."),
-                     Step(text="The search shows 177.82 dollars, sir.")])
-    reply, _ = say(eva, "NVIDIA price?")
-    assert reply == "The search shows 177.82 dollars, sir."
-    assert "125.00" in b.calls_seen[2]["transcript"][-1]["text"]
-
-
-def test_local_first_hands_a_failing_turn_to_claude(eva):
-    local = ScriptedBackend([Step(text="I'll proceed with the task."), Step(text="I'll proceed with it now.")],
-                            "qwen3.5:4b")
-    local.kind = "local"
-    cloud = ScriptedBackend([Step(text="I haven't started anything, sir. Want me to design the skull?")],
-                            "claude-haiku-5-5")
-    cloud.kind = "cloud"
-    eva.brain().backend_override = [local, cloud]
-    reply, events = say(eva, "can you 3D print me a skull?")
-    assert reply.startswith("I haven't started anything")
-    rec = journal.recent(1)[0]
-    assert rec["escalated"].startswith("qwen3.5:4b -> cloud")
-    assert [b["backend"] for b in rec["brain"]] == ["local", "cloud"]
-    assert any(e["type"] == "thinking" and "handing this to Claude" in e["text"] for e in events)
-
-
 def test_a_broken_local_model_hands_over_before_speaking(eva):
     local = ScriptedBackend([BackendError("Ollama isn't answering")], "qwen3.5:4b")
     local.kind = "local"
@@ -221,20 +185,6 @@ def test_only_local_says_whats_wrong(eva):
     eva.brain().backend_override = [local]
     reply, _ = say(eva, "hello?")
     assert "ollama pull qwen3.5:4b" in reply and "local brain" in reply
-
-
-def test_actions_already_done_are_not_repeated_after_a_handover(eva):
-    local = ScriptedBackend([Step(calls=[call("calendar_shift", minutes=15, from_time="9", until_time="9:45")]),
-                             Step(calls=[call("hand_to_cloud", why="he asked something hard too")])], "qwen3.5:4b")
-    local.kind = "local"
-    cloud = ScriptedBackend([Step(text="Moved, and here's the rest, sir.")], "claude-haiku-5-5")
-    cloud.kind = "cloud"
-    eva.brain().backend_override = [local, cloud]
-    reply, _ = say(eva, "move 9 to 9:45 later by 15 and then explain quantum tunneling")
-    assert reply == "Moved, and here's the rest, sir."
-    assert [c for c in eva.world.calls if c[0] == "calendar_shift"].__len__() == 1
-    first = cloud.calls_seen[0]["transcript"][-1]["text"]
-    assert "Already done this turn" in first and "calendar_shift" in first
 
 
 def test_a_waiting_task_does_not_swallow_stop_the_task(eva, monkeypatch, tmp_path):
@@ -255,7 +205,8 @@ def test_a_waiting_task_does_not_swallow_stop_the_task(eva, monkeypatch, tmp_pat
 def test_risk_levels():
     assert risk.judge("calendar_shift", {"minutes": 15})[0] == "tell"
     assert risk.judge("message_reply", {})[0] == "ask"
-    assert risk.judge("calendar_delete", {})[1] == "it deletes something"
+    assert risk.judge("calendar_delete", {})[0] == "tell"          # v2.0: the journal brings it back
+    assert risk.judge("forget_memory", {})[1] == "it deletes something"
     assert risk.judge("task_start", {"goal": "x", "budget_euros": 500})[0] == "ask"
     assert risk.judge("task_start", {"goal": "x"})[0] == "tell"
     assert risk.judge("task_start", {"goal": "x", "budget_euros": 2})[0] == "tell"
@@ -363,13 +314,6 @@ def test_the_local_model_sees_a_small_menu_and_claude_all(eva):
     names = [t["function"]["name"] for t in small if "function" in t]
     assert len(small) < 45 and "make_skill" in names and "web_search" in names
     assert len(big) > 100 and not any(t.get("function", {}).get("name") in one.HIDDEN for t in big)
-
-
-def test_promises():
-    assert _promises("Performing the web search for NVIDIA's stock price today, sir.")
-    assert _promises("Understood, sir. I'll proceed with the task within your budget.")
-    assert not _promises("Shall I search for it?")
-    assert not _promises("NVIDIA is at 177 dollars.")
 
 
 # ---------------------------------------------------------------- backends

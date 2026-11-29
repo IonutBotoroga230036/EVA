@@ -772,7 +772,7 @@ def tool_set_brain_mode(mode: str = "local", feature: str = "", **_):
     try:                                          # v1.0: the one brain follows "local only" / "use Claude"
         from core import one as _one
         if _one.enabled():
-            _one.set_backend({"cloud": "cloud", "local": "local", "auto": "local_first"}.get(m, "local_first"))
+            _one.set_backend(m)
     except Exception:
         pass
     where = {"cloud": "Claude, in the cloud", "local": "local models only, nothing leaves this machine",
@@ -1077,10 +1077,15 @@ from core.one import tools as _one_tools  # noqa: E402
 
 from core.one import files as _one_files  # noqa: E402
 
-TOOL_SCHEMAS += _one_tools.SCHEMAS + _one_files.SCHEMAS
+from core.one import notes as _one_notes  # noqa: E402
+from core.one.made import tool_skill_archive as _archive_skill  # noqa: E402
+
+TOOL_SCHEMAS += _one_tools.SCHEMAS + _one_files.SCHEMAS + _one_notes.SCHEMAS
 REGISTRY.update(_one_tools.FUNCTIONS)
 REGISTRY.update(_one_files.FUNCTIONS)
-ACTION_TOOLS |= _one_tools.ACTIONS | _one_files.ACTIONS
+REGISTRY.update(_one_notes.FUNCTIONS)             # v2.0: her notes about him (note_forget: for undo only)
+REGISTRY["archive_my_skill"] = _archive_skill     # v2.0: for undo only; a replaced tool is archived, never deleted
+ACTION_TOOLS |= _one_tools.ACTIONS | _one_files.ACTIONS | _one_notes.ACTIONS | {"archive_my_skill"}
 ACK_PHRASES.update({"web_read": "Reading the page, sir."})
 CONFIRM_TOOLS.update({"run_my_script": _one_files.describe_run,          # classic routing: always a yes first
                       "adopt_skill": lambda a: f"make {a.get('name') or 'the script'} one of my skills"})

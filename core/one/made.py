@@ -14,6 +14,11 @@ Next time it's a tool of its own: skill_<name>.
 
 Sandboxed: each run is a separate `python -I` process with a 30 s limit and at most 60 of her tools, talking to
 E.V.A. over stdin/stdout. Files: data/skills_made/<name>/skill.py and skill.json.
+
+v2.0 (Nov 29): the one way she grows. A skill can call ANY of her tools (reading and changing: calendar, lists,
+lights...), so a planner can really move events. make_skill with an existing name REPLACES it, and `replaces` names
+older skills it takes over; replaced versions go to data/skills_made/_archive (never deleted), and undo brings the
+old one back. Nov 29 morning made nine near-identical calendar skills, each attempt a new name.
 """
 
 from __future__ import annotations
@@ -99,7 +104,7 @@ def listing() -> list[dict]:
         return []
     out = []
     for p in sorted(DIR.iterdir()):
-        m = manifest(p.name) if p.is_dir() else None
+        m = manifest(p.name) if p.is_dir() and _NAME.match(p.name) else None
         if m:
             out.append(m)
     return out
@@ -115,6 +120,41 @@ def schemas() -> list[dict]:
             "name": f"skill_{m['name']}", "description": f"(a skill you made) {m.get('purpose', '')}"[:600],
             "parameters": m.get("parameters") or {"type": "object", "properties": {}}}})
     return out
+
+
+def _archive_dir() -> Path:
+    return DIR / "_archive"
+
+
+def archive(name: str) -> str:
+    """Put a skill aside (never deleted): -> the archive folder's name, or '' when there's no such skill."""
+    import shutil
+    folder = _folder(name)
+    if not folder.exists():
+        return ""
+    _archive_dir().mkdir(parents=True, exist_ok=True)
+    dest = _archive_dir() / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+    n = 1
+    while dest.exists():
+        n += 1
+        dest = _archive_dir() / f"{name}-{time.strftime('%Y%m%d-%H%M%S')}-{n}"
+    shutil.move(str(folder), str(dest))
+    logger.info(f"SKILLS: skill_{name} archived ({dest.name})")
+    return dest.name
+
+
+def bring_back(archived: str) -> str:
+    """An archived skill back in use under its own name (the current one, if any, is archived first)."""
+    import shutil
+    src = _archive_dir() / archived
+    if not archived or "/" in archived or "\\" in archived or not src.is_dir():
+        return ""
+    m = json.loads((src / "skill.json").read_text(encoding="utf-8"))
+    name = m["name"]
+    archive(name)
+    shutil.move(str(src), str(_folder(name)))
+    logger.info(f"SKILLS: skill_{name} is back ({archived})")
+    return name
 
 
 def delete(name: str) -> bool:
@@ -203,13 +243,18 @@ def _reply(out: dict) -> dict:
 
 
 def make(name: str, purpose: str, code: str, parameters: Optional[dict], example_args: Optional[dict],
-         execute: Execute, is_action: Callable[[str], bool], has: Callable[[str], bool]) -> dict:
-    """Check, save, dry-run. -> {"ok", "problems", "would", "value", "risk", "why"}."""
+         execute: Execute, is_action: Callable[[str], bool], has: Callable[[str], bool],
+         replaces: Optional[list] = None) -> dict:
+    """Check, save, dry-run. -> {"ok", "problems", "would", "value", "risk", "why", "replaced", "archived"}.
+    A skill that already has this name is replaced (the old version is archived); so are the ones in `replaces`.
+    A draft whose dry run fails keeps the version that worked, if there was one."""
     from core.one import risk
     problems = check(code)
     if problems:
         return {"ok": False, "problems": problems}
+    old = manifest(name)
     folder = _folder(name)
+    previous_code = code_of(name) if old else ""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "skill.py").write_text(code, encoding="utf-8")
     params = parameters if isinstance(parameters, dict) and parameters.get("type") == "object" else \
@@ -229,14 +274,50 @@ def make(name: str, purpose: str, code: str, parameters: Optional[dict], example
     levels = [risk.judge(w["tool"], w["args"])[0] for w in would]
     level = risk.worst(levels) if would else "free"
     why = ("its dry run planned: " + ", ".join(sorted({w["tool"] for w in would}))) if would else "it only reads"
+    if not res["ok"] and old and old.get("status") == "ready":
+        (folder / "skill.py").write_text(previous_code, encoding="utf-8")   # the working version stays in use
+        return {"ok": False, "problems": [res.get("error", "")], "would": would, "value": res.get("value"),
+                "risk": level, "why": why, "kept": "the previous version, which works"}
+    archived = ""
+    if old and res["ok"]:                            # keep the old version aside, for undo
+        _archive_dir().mkdir(parents=True, exist_ok=True)
+        archived = f"{name}-{time.strftime('%Y%m%d-%H%M%S')}"
+        (_archive_dir() / archived).mkdir(parents=True, exist_ok=True)
+        (_archive_dir() / archived / "skill.py").write_text(previous_code, encoding="utf-8")
+        (_archive_dir() / archived / "skill.json").write_text(json.dumps(old, indent=1), encoding="utf-8")
     m = {"name": name, "purpose": purpose[:600], "parameters": params, "status": "ready" if res["ok"] else "draft",
-         "risk": level, "why": why, "created": (manifest(name) or {}).get("created", time.time()),
-         "updated": time.time(), "uses": (manifest(name) or {}).get("uses", 0),
+         "risk": level, "why": why, "created": (old or {}).get("created", time.time()),
+         "updated": time.time(), "uses": (old or {}).get("uses", 0), "version": int((old or {}).get("version", 0)) + 1,
          "last_error": "" if res["ok"] else res.get("error", "")}
     (folder / "skill.json").write_text(json.dumps(m, indent=1), encoding="utf-8")
-    logger.info(f"SKILLS: made {name} ({m['status']}, {level}): {purpose[:80]}")
+    replaced = []
+    if res["ok"]:
+        for other in replaces or []:
+            o = re.sub(r"^skill_", "", str(other or "").strip().lower())
+            if o and o != name and _NAME.match(o) and manifest(o):
+                replaced.append({"name": o, "archived": archive(o)})
+    logger.info(f"SKILLS: made {name} v{m['version']} ({m['status']}, {level}): {purpose[:80]}"
+                + (f"; replaces {', '.join(r['name'] for r in replaced)}" if replaced else ""))
     return {"ok": res["ok"], "problems": [] if res["ok"] else [res.get("error", "")], "would": would,
-            "value": res.get("value"), "risk": level, "why": why}
+            "value": res.get("value"), "risk": level, "why": why, "replaced": replaced, "archived": archived,
+            "new": old is None}
+
+
+def tool_skill_archive(name: str = "", bring_back_archived: str = "", also_bring_back: list | None = None, **_):
+    """For undo: put a skill aside, and bring back the version(s) it replaced."""
+    sk = re.sub(r"^skill_", "", (name or "").strip().lower())
+    done = {}
+    if bring_back_archived:
+        done["back"] = bring_back(bring_back_archived)
+    elif sk and _NAME.match(sk):
+        done["archived"] = archive(sk)
+    for a in also_bring_back or []:
+        done.setdefault("also_back", []).append(bring_back(str(a)))
+    say = (f"skill_{done['back']} is back to its previous version, sir." if done.get("back") else
+           f"I put skill_{sk} aside, sir." if done.get("archived") else "")
+    if not say:
+        return {"result": json.dumps({"error": "no such skill"})}
+    return {"result": json.dumps(done), "say": say}
 
 
 def run(name: str, args: dict, execute: Execute, is_action: Callable[[str], bool], has: Callable[[str], bool],

@@ -42,6 +42,7 @@ object DeviceActions {
             }
             "ring_phone" -> PhoneRinger.start(ctx, (args["seconds"] as? Number)?.toInt() ?: 45)   // Nov 23: find my phone
             "stop_ring" -> PhoneRinger.stop(ctx)
+            "locate_now" -> EvaLocation.precise(ctx)                  // v2.0: one precise fix when he asks where he is
             "open_uri" -> {                                            // v1.3: open Spotify (or a web page) here
                 val uri = args["uri"]?.toString() ?: ""
                 if (!(uri.startsWith("spotify:") || uri.startsWith("https://"))) {

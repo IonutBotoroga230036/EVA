@@ -215,3 +215,37 @@ config/settings.yaml no longer says 150).
 - A line shown in one window and said in another is written to the chat once; "Done, sir." isn't said twice.
 - Prompt: do it yourself (never tell him to do what a tool does), talk first when he wants to talk something
   through, keep answers short.
+
+## v2.0: simpler, so she can be smart (Nov 29)
+
+Why: on Nov 29 most of what went wrong came from layers around the model, not from the model. A 4B local model
+decided first and was replaced by Claude after 25 s on almost every real turn (slow and paid). Regex checks held
+back sentences, sent right answers back to be rewritten and repeated her speech. A regex shortcut turned
+"brightness" into "volume". Two separate builders (make_skill and FORGE) made nine half-working calendar skills;
+FORGE refused one because it didn't know she has calendar tools. Of the day's 0.99 euro, 0.81 went to computer
+tasks dragging a slider that one call can set.
+
+What changed:
+- **One brain per turn, chosen up front.** auto (default) = Claude Haiku; she calls think_harder to switch to
+  Sonnet before planning or building; the local model answers only when you choose local or Claude can't be
+  reached (no key, budget used up, no network). "local_first" is read as auto. No local attempt, no deadline, no
+  hand-over in the middle of a turn.
+- **Nothing between her words and him.** No answer checks, no held-back sentences, no rewrites. Her honesty comes
+  from her instructions and her journal (the situation shows what she really did). Em-dashes and markdown are
+  still cleaned from speech.
+- **Instant commands only for plain commands:** lights, volume, brightness, music, the time, a timer, stopping or
+  pausing a task. Everything else is her decision.
+- **A yes only when it matters:** sending as you, spending over your limit, things that can't be undone. Deleting
+  from your calendar is a change the journal can undo, so it no longer asks.
+- **One way to grow: make_skill.** A tool she makes can call any of her tools, reading and changing
+  (`eva.call("calendar_move", title=..., time=...)` or with a dict). The same name replaces the old version (kept in
+  data/skills_made/_archive); `replaces` archives older tools it takes over; a broken new version keeps the
+  working one. You see the tool and its code as a card in the window, and "undo" takes it back. FORGE is hidden
+  from her (still in the code).
+- **She knows what she can do:** a map of all her tools by area is in her instructions, with a rule to find a
+  way (her tools, a new tool, a package from the web, her own code, a task) before saying she can't.
+- **Notes about you:** note_write / note_read keep what she worked out (how you structure and name your days, how
+  long things take you); the topics are in her situation every turn. Every note change can be undone.
+- **Location as facts:** where_am_i gives the nearest place, the distance and the fix's accuracy; she judges what
+  a vague fix means. When you ask, the phone (new app build) gets one precise GPS fix; the regular updates stay on
+  Android's battery-saving quality.

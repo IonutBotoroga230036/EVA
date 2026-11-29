@@ -199,7 +199,10 @@ class Places:
             names.append(n + extra + (" (he's there now)" if w.get("at") == n else ""))
         rules = [f"{r['event']} {r['place']}: " + (r.get("text") or "") + (f" [{r['tool']}]" if r.get("tool") else "")
                  for r in self.data["rules"]]
-        return "His places: " + "; ".join(names) + (". When he gets there: " + "; ".join(rules) if rules else "")
+        f = self.facts() if self.last else {}
+        now = (f" His phone's last fix: {f['distance_m']} m from {f['nearest']}, accurate to about {f['accuracy_m']} m, "
+               f"{f['fix_minutes_old']} min old." if f.get("nearest") else "")
+        return "His places: " + "; ".join(names) + (". When he gets there: " + "; ".join(rules) if rules else "") + now
 
     def forget(self, name: str) -> bool:
         name = place_name(name)
@@ -223,23 +226,32 @@ class Places:
         return list(self.data["rules"])
 
     def where(self) -> dict:
-        """{"at": place or None, "near": (place, meters) or None, "fix": fix or None}."""
+        """{"at": place or None, "near": (place, meters) or None, "fix": fix or None}. "at" = inside a place's own
+        radius. How to read a vague fix is hers to judge (v2.0): the facts go to her, no rule decides it here."""
         fix = self.fresh()
         if not fix:
             return {"at": None, "near": None, "fix": None}
-        best, inside = None, None
-        # v1.3.3, Nov 29 01:19: at home, the phone's fix was 130 m off and she said he wasn't at a saved place.
-        # A fix is "within acc metres": if the place is inside that circle, he may well be there.
-        acc = min(float(fix.get("acc") or 0.0), 250.0)
+        best = None
         for name, p in self.data["places"].items():
             d = meters((fix["lat"], fix["lon"]), (p["lat"], p["lon"]))
-            if d <= p["radius"] + acc and (inside is None or d < inside[1]):
-                inside = (name, d)
+            if d <= p["radius"]:
+                return {"at": name, "near": (name, d), "fix": fix}
             if name != "car" and (best is None or d < best[1]):
                 best = (name, d)
-        if inside:
-            return {"at": inside[0], "near": inside, "fix": fix}
         return {"at": None, "near": best, "fix": fix}
+
+    def facts(self) -> dict:
+        """Where he is, as facts for her: the nearest place, how far, and how good the fix is."""
+        w = self.where()
+        fix = w["fix"]
+        if not fix:
+            return {}
+        out = {"at": w["at"], "accuracy_m": round(float(fix.get("acc") or 0)),
+               "fix_minutes_old": round((self.now() - float(fix.get("ts") or self.now())) / 60, 1)}
+        if w["near"]:
+            out.update(nearest=w["near"][0], distance_m=round(w["near"][1]),
+                       nearest_radius_m=round(float(self.data["places"][w["near"][0]].get("radius", 0))))
+        return out
 
     def set_tracking(self, on: bool) -> None:
         with self._lock:
@@ -364,18 +376,41 @@ def tool_where_am_i(place: str = "", **_):
                f"{target.capitalize()} is{dist or ' saved'}, sir.")
         return {"result": json.dumps({"place": target, "link": link}), "say": say, "exact": True,
                 "widget": {"kind": "note", "title": target.capitalize(), "text": link}}
+    precise = _fresh_fix()
     w = pl.where()
     if not w["fix"]:
         return {"result": json.dumps({"error": "no fix"}), "say": NO_FIX, "exact": True}
+    f = pl.facts()
     if w["at"]:
         since = pl.data["inside"].get(w["at"])
-        when = f", since {datetime.fromtimestamp(since):%H:%M}" if since else ""
-        return {"result": json.dumps({"at": w["at"]}), "say": f"You're at {w['at']}{when}, sir.", "exact": True}
-    near = f" You're {distance_words(w['near'][1])} from {w['near'][0]}." if w["near"] else ""
+        f["there_since"] = f"{datetime.fromtimestamp(since):%H:%M}" if since else None
     link = maps_link(w["fix"]["lat"], w["fix"]["lon"])
-    return {"result": json.dumps({"at": None, "link": link}), "exact": True,
-            "say": f"You're not at one of your saved places, sir.{near} The map link is on your screen.",
-            "widget": {"kind": "note", "title": "Where you are", "text": link}}
+    # v2.0, Nov 29: the facts, not a verdict. A fix 130 m from home with 150 m accuracy may well be home; she
+    # judges that, and says it the way a person would ("you're at home, or very close").
+    f.update(link=link, precise_fix_just_now=precise,
+             note="A phone fix is only accurate to about accuracy_m metres; judge for yourself what it means.")
+    return {"result": json.dumps(f), "widget": {"kind": "note", "title": "Where you are", "text": link}}
+
+
+def _fresh_fix(wait_s: float = 10.0) -> bool:
+    """v2.0: when he asks where he is, the phone gets one precise (GPS) fix now instead of the battery-saving one.
+    True when a new fix arrived in time."""
+    try:
+        from core import device
+        if not device.phones("locate") or device.LOOP is None:
+            return False
+        pl = get_places()
+        before = float((pl.last or {}).get("ts") or 0)
+        if not device._ask("locate", "locate_now", {}).get("ok"):
+            return False
+        t0 = time.time()
+        while time.time() - t0 < wait_s:
+            if float((pl.last or {}).get("ts") or 0) > before:
+                return True
+            time.sleep(0.25)
+    except Exception as e:
+        logger.debug(f"PLACES: no precise fix ({e})")
+    return False
 
 
 def tool_place_reminder(place: str = "", event: str = "arrive", text: str = "", every_time: bool = False, **_):
@@ -584,4 +619,4 @@ GUARDS = {"place_remember": r"\b(remember|save|this is|call this|parked)\b",
           "place_save": r"\b(save|remember|is my|as my|call)\b",
           "place_action": r"\b(when|once|every time|whenever|arrive|get (?:to|home)|leave)\b"}
 ACTIONS = {"place_remember", "place_forget", "place_reminder", "location_tracking", "place_save", "place_action"}
-EXACT = set(FUNCTIONS)
+EXACT = set(FUNCTIONS) - {"where_am_i"}     # v2.0: where he is comes as facts; she says it

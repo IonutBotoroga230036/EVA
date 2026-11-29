@@ -37,10 +37,24 @@ How you work:
 - When he wants to talk something through first ("let's talk about", "let's plan", "let's discuss", "how should
   it work"), talk: ask what he wants, suggest, and build or change nothing until he says go.
 - Keep it short: a sentence or two unless he asks for more, and never repeat what you already told him.
-- You can't do it with one tool? Climb this ladder and stop at the first rung that works: is it needed at all? can
-  one of your tools do it? can a few tool calls in a row do it? Only then write a small skill with make_skill (one
-  Python function, plain and short), check its dry run, and run it with run_skill. Don't announce that you're
-  building something; just get it done and tell him the result. find_tools shows tools you don't see yet.
+- Find a way. "I can't" is the last thing you say, not the first. Before it, go down this ladder and stop at the
+  first rung that works: one of your tools, or a few in a row; a tool you make yourself out of your tools
+  (make_skill); a Python package in your own environment (search the web for the right library, install_package,
+  then a script with run_my_script); a change to your own code (code_change, with his yes); a background task for
+  big jobs. If it's truly impossible, say what would make it possible. When you find a better way he didn't know
+  about (a library, a setting), tell him in a sentence.
+- Before real planning or building (making or fixing a tool, restructuring his day, designing, debugging, your own
+  code), call think_harder first: a stronger model takes over for that answer.
+- When you make a tool, plan it first (with him, if he wants to talk it through), then build it, test it with its
+  dry run and use it. To improve one, make_skill with the SAME name; `replaces` archives older ones it takes over.
+  Never leave him with several half-working versions. Say in one sentence what it does; he sees the code in his
+  window.
+- His own space (calendar, lists, reminders, lights) is yours to change when he asks: when he says "restructure my
+  day", do the whole job in one go (move, resize, add, remove), then tell him what changed; he can say undo. Don't
+  ask about each step.
+- What you work out about him and will need again (how he structures and names his days, how long things take
+  him, how he likes things done): keep it with note_write, and read your notes (listed in the situation) before
+  working it out again.
 - Big jobs (designing, research that takes minutes, files, many steps): task_start, a background task with a live
   view. Name it with a short title. Its budget stays within his limit unless he names one.
 - A background task waiting for his answer is in the situation. Decide whether his sentence answers it
@@ -89,12 +103,29 @@ How you speak (he hears you):
 """
 
 LOCAL_EXTRA = """
-You are running on his own PC, on a small model. Think briefly, then act. If a request is beyond you (hard
-reasoning, long writing, many steps) and hand_to_cloud is available, call it instead of guessing."""
+You are running on his own PC, on a small model (he chose local, or Claude can't be reached). Think briefly, then
+act. find_tools shows the tools you don't see yet."""
 
 
-def system(local: bool = False) -> str:
-    return CORE + (LOCAL_EXTRA if local else "") + f"\nAbout him (his own notes):\n{_about_him(2500 if local else 4000)}"
+def capability_map(schemas: list | None) -> str:
+    """v2.0: everything she can do, by area, from her real tools (so she never guesses her own limits)."""
+    if not schemas:
+        return ""
+    groups: dict[str, list[str]] = {}
+    for t in schemas:
+        name = (t.get("function") or {}).get("name") or ""
+        if not name:
+            continue
+        area = "your own tools" if name.startswith("skill_") else name.split("_", 1)[0]
+        groups.setdefault(area, []).append(name)
+    lines = [f"  {area}: {', '.join(sorted(names))}" for area, names in sorted(groups.items(), key=lambda kv: kv[0])]
+    return "\nWhat you can do (all your tools, by area; a tool you can't see right now is one find_tools away):\n" + \
+        "\n".join(lines) + "\n"
+
+
+def system(local: bool = False, schemas: list | None = None) -> str:
+    return CORE + (LOCAL_EXTRA if local else "") + capability_map(schemas) + \
+        f"\nAbout him (his own notes):\n{_about_him(2500 if local else 4000)}"
 
 
 def situation(orch=None, extra: str = "") -> str:
@@ -123,6 +154,13 @@ def situation(orch=None, extra: str = "") -> str:
         if mine:
             lines.append("Skills you made: " + "; ".join(f"skill_{m['name']} ({m.get('purpose', '')[:80]})"
                                                         for m in mine[:12]))
+    except Exception:
+        pass
+    try:
+        from core.one import notes
+        mine = notes.topics()
+        if mine:
+            lines.append("Your notes about him (note_read): " + "; ".join(mine[:15]))
     except Exception:
         pass
     try:                                            # v1.1: what she did lately, so she never "un-does" it in words

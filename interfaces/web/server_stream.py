@@ -910,7 +910,7 @@ async def brain_set(body: dict):
         b.set_mode(mode)
         from core import one as _one                 # v1.3.1, Nov 29 00:33: "auto" in the window didn't reach her
         if _one.enabled():                           # brain: it kept the "local only" he had said by voice
-            chosen = _one.set_backend({"local": "local", "auto": "local_first", "cloud": "cloud"}.get(mode, mode))
+            chosen = _one.set_backend(mode)
             logger.info(f"BRAIN: who thinks is now {chosen} (from the window)")
     audit.log("brain_mode_changed", "status_panel", {"feature": feature or "default", "mode": mode})
     return await asyncio.to_thread(b.overview)
@@ -1248,8 +1248,10 @@ async def jarvis_run(request: Request):
     except Exception:
         body = {}
     backend = str((body or {}).get("backend") or "").strip() or None
-    if backend not in (None, "local", "cloud", "local_first"):
-        return JSONResponse({"error": "backend: local, cloud or local_first"}, status_code=400)
+    if backend == "local_first":
+        backend = "auto"
+    if backend not in (None, "local", "cloud", "auto"):
+        return JSONResponse({"error": "backend: local, cloud or auto"}, status_code=400)
     started = jarvis_test.run_in_background(backend)
     return JSONResponse({"started": started, "running": jarvis_test.running()})
 

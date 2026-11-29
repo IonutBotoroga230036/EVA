@@ -1,7 +1,7 @@
 """The automatic JARVIS test (v1.0): she runs the scenarios in core/jarvis_scenarios.yaml in a fake world and
 gets a score, so every version (and every night) shows whether she's getting closer to JARVIS.
 
-    python -m core.jarvis_test                    # with the brain your settings use (local_first by default)
+    python -m core.jarvis_test                    # with the brain your settings use (auto by default)
     python -m core.jarvis_test --backend local    # free
     python -m core.jarvis_test --only stock_price,undo
 
@@ -559,6 +559,8 @@ def _isolate(tmp: Path) -> None:
     from core.one import files, journal, made, patterns, risk
     journal.DIR = tmp / "journal"
     made.DIR = tmp / "skills_made"
+    from core.one import notes as _notes
+    _notes.DIR = tmp / "notes"
     risk.STORE = tmp / "risk.json"
     patterns.STORE = tmp / "patterns.json"
     files.APPROVALS = tmp / "script_approvals.json"
@@ -571,7 +573,7 @@ def _isolate(tmp: Path) -> None:
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(description="E.V.A.'s JARVIS test, in a fake world")
-    ap.add_argument("--backend", choices=["local", "cloud", "local_first"], default=None)
+    ap.add_argument("--backend", choices=["local", "cloud", "auto", "local_first"], default=None)
     ap.add_argument("--only", default="")
     ap.add_argument("--out", default="")
     ap.add_argument("--nightly", action="store_true")
@@ -579,7 +581,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     tmp = Path(tempfile.mkdtemp(prefix="eva-jarvis-"))
     _isolate(tmp)
     import core.one as one
-    backend = a.backend or cfg().get("backend") or "local"
+    backend = {"local_first": "auto"}.get(a.backend or cfg().get("backend") or "local", a.backend or cfg().get("backend") or "local")
     one.backend_choice = lambda: backend
     one.mode = lambda: "one"
     d = asyncio.run(run_all([x for x in a.only.split(",") if x] or None, None, backend))

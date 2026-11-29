@@ -15,7 +15,6 @@ import core.orchestrator_hybrid as orch_mod
 from core import memoir
 from core.one import files, journal, made, patterns, risk
 from core.one.backends import CloudBackend, ScriptedBackend, Step
-from core.one.loop import _promises
 from tests.test_listen import FakeSTT, FakeTurn, make, silence, speech
 from tests.test_v10 import World, call, eva, say, script  # noqa: F401  (eva is a fixture)
 
@@ -23,20 +22,6 @@ pytestmark = pytest.mark.one_brain
 
 
 # ---------------------------------------------------------------- the checks don't fight her any more
-def test_an_offer_is_not_a_promise():
-    """22:16: 'say so and I'll open it' was sent back as an empty promise, and she argued about it."""
-    assert not _promises("I don't have a link here, sir. If it's the TMY V08, say so and I'll open it.")
-    assert not _promises("I can open Google Maps for you if you want.")
-    assert _promises("Performing the web search now, sir.")
-
-
-def test_a_fix_that_talks_about_the_check_falls_back_to_the_first_answer(eva):
-    b = script(eva, [Step(text="Performing the search now, sir."),
-                     Step(text="Nothing needs fixing from my last reply, sir. I didn't claim to do anything.")])
-    reply, _ = say(eva, "hmm")
-    assert reply == "Performing the search now, sir."
-    note = b.calls_seen[1]["transcript"][-1]["text"]
-    assert "Never mention this note" in note and "say it again unchanged" in note
 
 
 def test_what_she_did_a_minute_ago_is_not_a_made_up_claim(eva):

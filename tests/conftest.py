@@ -37,6 +37,8 @@ def classic_routing_unless_marked(request, monkeypatch, tmp_path):
     from core.one import files, journal, made, patterns, risk
     monkeypatch.setattr(journal, "DIR", tmp_path / "journal")
     monkeypatch.setattr(made, "DIR", tmp_path / "skills_made")
+    from core.one import notes as _notes                  # v2.0: her notes about him
+    monkeypatch.setattr(_notes, "DIR", tmp_path / "notes")
     monkeypatch.setattr(risk, "STORE", tmp_path / "risk_judgments.json")
     monkeypatch.setattr(patterns, "STORE", tmp_path / "patterns.json")         # v1.1
     monkeypatch.setattr(files, "APPROVALS", tmp_path / "script_approvals.json")

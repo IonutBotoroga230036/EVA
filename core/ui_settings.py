@@ -28,11 +28,10 @@ BRAIN_CHOICES = [("default", "Follow the overall mode"), ("auto", "Auto (Claude 
 FIELDS: list[tuple[str, list[tuple]]] = [
     ("Her brain", [
         ("@one.backend", "Who thinks", "select", {"choices": [
-            ("local_first", "Local first, Claude when it gets stuck"), ("local", "Local only (free, nothing leaves "
-                                                                             "the PC)"),
-            ("cloud", "Claude (fastest, a fraction of a cent a turn)")]}),
+            ("auto", "Auto: Claude, Sonnet when she plans or builds, local when Claude can't be reached"),
+            ("cloud", "Claude only"), ("local", "Local only (free, slower, nothing leaves the PC)")]}),
         ("one.local_think", "Thinking steps on the local model (slower, better)", "bool", {}),
-        ("one.mode", "How she decides", "select", {"choices": [("one", "One brain (v1.0)"),
+        ("one.mode", "How she decides", "select", {"choices": [("one", "One brain (v2.0)"),
                                                                 ("classic", "The old routing (v0.9)")]}),
         ("risk.ask_above_eur", "Ask before one action spends more than (euros)", "number",
          {"min": 0, "max": 50, "step": 0.5}),

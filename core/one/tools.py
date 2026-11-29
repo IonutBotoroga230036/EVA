@@ -6,7 +6,7 @@ Ordinary tools (in the belt, so tasks and skills can use them too):
     schedule_later(minutes, tool, args, what)   do one of her actions later ("turn the lights off in 20 minutes")
 
 Handled by the brain loop itself (core/one/loop.py), because they need it:
-    make_skill, run_skill, skill_<name>, find_tools, undo, hand_to_cloud, think_harder
+    make_skill, run_skill, skill_<name>, find_tools, undo, think_harder
 """
 
 from __future__ import annotations
@@ -128,17 +128,24 @@ ACTIONS = {"change_setting", "schedule_later", "adopt_skill"}
 LOOP_TOOLS = [
     {"type": "function", "function": {
         "name": "make_skill",
-        "description": "Write a small skill when none of your tools (alone or a few in a row) can do it. code = "
-                       "Python with `def run(eva, <params with defaults>):` that uses eva.call('<tool>', **args) for "
-                       "your tools and returns a short result. Only plain Python (json, re, math, datetime, "
-                       "collections...); no files, processes or network except through eva.call. It is checked and "
-                       "DRY-RUN with example_args: reads are real, actions are only planned. Then run_skill.",
+        "description": "Make yourself a new tool when none of yours (alone or a few in a row) does the job. code = "
+                       "Python with `def run(eva, <params with defaults>):` that calls ANY of your tools with "
+                       "eva.call('<tool>', key=value, ...) (reading AND changing things: calendar_move, calendar_add, "
+                       "calendar_delete, shopping_add, lights_power...) and returns a short result. Tool results come "
+                       "back as dicts (calendar_agenda: {'events': [{'time': '09:00' or 'all day', 'title': ...}]}). "
+                       "Plain Python only (json, re, math, datetime, collections...); no files, packages or network "
+                       "except through eva.call. It is checked and DRY-RUN with example_args: reads are real, "
+                       "actions are only planned; then run_skill does it for real. To improve a tool, use its SAME "
+                       "name (the old version is archived); `replaces` lists older tools this one takes over. He "
+                       "sees the code in his window and can say undo.",
         "parameters": {"type": "object", "properties": {
-            "name": {"type": "string", "description": "lowercase_with_underscores"},
+            "name": {"type": "string", "description": "lowercase_with_underscores, without 'skill_'"},
             "purpose": {"type": "string", "description": "one sentence: what it does"},
             "code": {"type": "string"},
             "parameters": {"type": "object", "description": "JSON schema of run's parameters"},
-            "example_args": {"type": "object", "description": "the arguments for this request (dry run)"}},
+            "example_args": {"type": "object", "description": "the arguments for this request (dry run)"},
+            "replaces": {"type": "array", "items": {"type": "string"},
+                         "description": "older tools of yours this one takes over (they get archived)"}},
             "required": ["name", "purpose", "code"]}}},
     {"type": "function", "function": {
         "name": "run_skill", "description": "Run a skill you made (after its dry run looked right).",
@@ -152,12 +159,10 @@ LOOP_TOOLS = [
         "name": "undo", "description": "Undo a change you made: the last one, or a step id from what_i_did.",
         "parameters": {"type": "object", "properties": {"step": {"type": "string", "description": "'last' or an id"}}}}},
 ]
-HAND_TO_CLOUD = {"type": "function", "function": {
-    "name": "hand_to_cloud", "description": "Hand this request to Claude when it's beyond you (hard reasoning, "
-                                            "long writing, many steps, or you're unsure).",
-    "parameters": {"type": "object", "properties": {"why": {"type": "string"}}}}}
 THINK_HARDER = {"type": "function", "function": {
-    "name": "think_harder", "description": "Switch to a stronger model for the rest of this answer: designing, "
-                                           "tricky planning, debugging, careful comparisons. Not for simple things.",
+    "name": "think_harder", "description": "Switch to a stronger model (Sonnet) for the rest of this answer. Call it "
+                                           "FIRST when the job needs real planning or building: making or fixing a "
+                                           "tool, restructuring his day, designing, debugging, careful comparisons, "
+                                           "changing your own code. Not for simple things.",
     "parameters": {"type": "object", "properties": {"why": {"type": "string"}}}}}
-LOOP_NAMES = {t["function"]["name"] for t in LOOP_TOOLS} | {"hand_to_cloud", "think_harder"}
+LOOP_NAMES = {t["function"]["name"] for t in LOOP_TOOLS} | {"think_harder"}

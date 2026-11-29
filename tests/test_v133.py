@@ -173,17 +173,6 @@ def test_other_google_errors_stay_errors(monkeypatch):
 
 
 # ---------------------------------------------------------------- home, with the fix's accuracy
-def test_home_counts_when_the_fix_is_vague_enough_to_be_home(tmp_path):
-    """Nov 29 01:19: at home, a fix 130 m off with 150 m accuracy, and she said he wasn't at a saved place."""
-    from core.places import Places, meters
-    p = Places(tmp_path / "places.json")
-    p.remember_at("home", 51.5940, 4.8051, 80)
-    lat = 51.5940 + 130 / 111_000
-    assert round(meters((lat, 4.8051), (51.5940, 4.8051))) == 130
-    p.update(lat, 4.8051, acc=150)
-    assert p.where()["at"] == "home"
-    p.update(lat, 4.8051, acc=10)                     # a sharp fix 130 m away: not home
-    assert p.where()["at"] is None
 
 
 # ---------------------------------------------------------------- small things

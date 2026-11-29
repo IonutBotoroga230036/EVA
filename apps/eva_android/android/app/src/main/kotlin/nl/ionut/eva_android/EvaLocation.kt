@@ -69,7 +69,7 @@ object EvaLocation {
         listener = null
     }
 
-    private fun report(svc: WakeService, loc: Location) {
+    private fun report(svc: WakeService?, loc: Location) {
         val address = EvaLink.address ?: return
         val token = EvaLink.token ?: return
         val body = JSONObject().put("lat", loc.latitude).put("lon", loc.longitude).put("acc", loc.accuracy.toDouble())
@@ -77,7 +77,44 @@ object EvaLocation {
         pool.execute {
             val reply = MessageListener.post(address, token, "/api/phone/location", body) ?: return@execute
             val audio = reply.optString("audio", "")
-            if (audio.isNotEmpty() && !WakeService.appVisible && !WakeService.overlayOpen) svc.speak(audio)
+            if (svc != null && audio.isNotEmpty() && !WakeService.appVisible && !WakeService.overlayOpen) svc.speak(audio)
+        }
+    }
+
+    /**
+     * v2.0 (Nov 29): one precise fix right now, because he asked where he is. The regular updates use Android's
+     * battery-saving quality, which indoors is Wi-Fi and cell towers, often 100 to 200 m off. This asks once for
+     * GPS quality (up to 20 s), then reports it like any other fix. The PC waits a few seconds for it.
+     */
+    fun precise(ctx: Context): Map<String, Any> {
+        if (ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            return mapOf("ok" to false, "error" to "precise location isn't allowed for E.V.A. on the phone")
+        }
+        val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        return try {
+            when {
+                Build.VERSION.SDK_INT >= 31 -> {
+                    val provider = if (lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER
+                                   else LocationManager.GPS_PROVIDER
+                    val req = android.location.LocationRequest.Builder(0L)
+                        .setQuality(android.location.LocationRequest.QUALITY_HIGH_ACCURACY)
+                        .setDurationMillis(20_000L)
+                        .build()
+                    lm.getCurrentLocation(provider, req, null, pool) { loc -> if (loc != null) report(null, loc) }
+                }
+                Build.VERSION.SDK_INT >= 30 ->
+                    lm.getCurrentLocation(LocationManager.GPS_PROVIDER, null, pool) { loc -> if (loc != null) report(null, loc) }
+                else -> {
+                    @Suppress("DEPRECATION")
+                    lm.requestSingleUpdate(LocationManager.GPS_PROVIDER, { loc: Location -> report(null, loc) },
+                                           Looper.getMainLooper())
+                }
+            }
+            mapOf("ok" to true)
+        } catch (e: SecurityException) {
+            mapOf("ok" to false, "error" to "location isn't allowed: ${e.message}")
+        } catch (e: IllegalArgumentException) {
+            mapOf("ok" to false, "error" to "no GPS on this phone: ${e.message}")
         }
     }
 }

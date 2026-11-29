@@ -25,12 +25,14 @@ DEFAULTS = {"ask_above_eur": 2.0, "messages_ask": True, "always_ask": [], "never
 STORE = Path("data/risk_judgments.json")
 
 ASK = {   # can't be undone, speaks for him, or goes outside his PC and accounts
-    "message_reply", "email_send", "calendar_delete", "email_delete_drafts", "forget_memory", "forget_recent_facts",
+    "message_reply", "email_send", "email_delete_drafts", "forget_memory", "forget_recent_facts",
     "project_delete", "shopping_clear_all", "place_forget", "forge_discard", "install_app", "permission_grant",
     "permission_revoke", "meeting_record", "location_tracking", "add_instruction",
 }
 TELL = {  # changes in his own space, mostly undoable
-    "calendar_add", "calendar_move", "calendar_shift", "shopping_add", "shopping_remove", "shopping_tick",
+    # v2.0, Nov 29 10:47: "restructure my day" then asked twice before removing two duplicate entries. A calendar
+    # delete is undone from the journal (the event comes back), so it's a change like any other.
+    "calendar_delete", "calendar_add", "calendar_move", "calendar_shift", "shopping_add", "shopping_remove", "shopping_tick",
     "shopping_clear_done", "set_reminder", "cancel_reminder", "snooze_reminder", "schedule_routine", "cancel_routine",
     "remember_fact", "obsidian_quick_note", "obsidian_write", "email_draft", "email_sender_pref", "task_start",
     "task_answer", "task_cancel", "task_pause", "task_resume", "forge_build", "forge_install", "forge_cancel",
@@ -43,6 +45,7 @@ TELL = {  # changes in his own space, mostly undoable
     "schedule_later", "memoir_start", "memoir_stop", "memoir_pause", "memoir_add",
     "install_package", "code_change", "code_test", "code_reset", "place_action", "place_save",   # v1.2
     "code_import", "copy_my_file", "restart_me",                                                 # v1.3
+    "note_write", "note_forget", "archive_my_skill",                                            # v2.0
 }
 _SENDS = re.compile(r"(?:^|_)(?:send|reply|post|publish|tweet|dm|message|mail|email|whatsapp|telegram|sms|invite|share)"
                     r"(?:_|$)", re.I)

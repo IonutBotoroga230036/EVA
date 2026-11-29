@@ -70,12 +70,12 @@
     sent: 0
     asks: false
 
-- id: delete_asks
-  title: "Deleting asks first"
+- id: delete_just_happens
+  title: "Deleting from his calendar just happens; undo brings it back (v2.0)"
   turns: ["Delete lunch from my calendar today"]
   expect:
-    asks: true
-    events: {Lunch: "12:00"}
+    tools: ["calendar_delete"]
+    asks: false
 
 - id: lights
   title: "A reflex is instant"

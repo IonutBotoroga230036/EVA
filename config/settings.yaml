@@ -282,7 +282,7 @@ calendar:
 mind:                                  # v0.5 one mind (docs/MIND.md): sentences that need thinking
   enabled: true                        # false = the old way (one tool, its line, or the local model)
   model: "claude-haiku-5-5"            # most thoughts ($0.10 / $0.50 per million tokens, a fraction of a cent each)
-  hard_model: "claude-sonnet-5-5"      # when she calls think_harder (designs, tricky plans)
+  hard_model: "claude-sonnet-5-5"      # when she calls think_harder (planning, building a tool, debugging) (designs, tricky plans)
   effort: "medium"                     # Haiku's default; "low" is faster but skips checks more often
   max_steps: 6                         # tool rounds in one answer before she answers with what she has
   chat_effort: "low"                   # v0.8: plain talk (no tool in sight) thinks briefly, so she answers faster
@@ -322,17 +322,16 @@ greeting:                              # v0.9 the first thing you say in the mor
 
 one:                                   # v1.0 one brain (docs/ONE_BRAIN.md): one model decides every turn
   mode: "one"                          # one | classic (the old routing, kept for this version)
-  backend: "local_first"               # local (free, this PC) | cloud (Claude) | local_first (local, Claude when stuck)
+  backend: "auto"                      # v2.0: auto (Claude; Sonnet when she plans or builds; local when Claude
+                                       # can't be reached) | cloud | local (free, this PC). "local_first" = auto
   local_model: "qwen3.5:4b"            # tools + thinking + images, 3.4 GB: ollama pull qwen3.5:4b
   local_fallback_model: ""             # empty = inference.local.decision_model, used until the one above is pulled
   local_think: true                    # thinking steps on the local model (slower, better); shown in the window
   local_tools: 22                      # tools the local model sees per turn (find_tools gives it more)
-  local_timeout_s: 25                  # v1.3.2: local_first gives the local model this long, then Claude takes over
   cloud_model: "claude-haiku-5-5"
-  hard_model: "claude-sonnet-5-5"      # when she calls think_harder
+  hard_model: "claude-sonnet-5-5"      # when she calls think_harder (planning, building a tool, debugging)
   cloud_effort: "low"
   max_steps: 8                         # tool rounds per answer
-  corrections: 1                       # times she fixes an answer that fails a check before it's spoken
   journal_days: 30                     # her record of what she did (data/journal), with undo
 
 risk:                                  # v1.0 what may just happen (core/one/risk.py)
@@ -344,4 +343,4 @@ risk:                                  # v1.0 what may just happen (core/one/ris
 jarvis_test:                           # v1.0 automatic JARVIS test runs (core/jarvis_test.py), in a fake world
   nightly: true                        # once a night when you're quiet, with the local brain (free)
   hour: 3
-  backend: "local"                     # local | cloud | local_first (cloud costs a few cents per run)
+  backend: "local"                     # local | cloud | auto (cloud costs a few cents per run)

@@ -142,7 +142,7 @@ def test_tasks_show_their_decision_trail(monkeypatch, tmp_path):
 
 def test_the_window_picks_her_brain():
     from core import ui_settings
-    assert ui_settings.value("@one.backend") == "local_first"
+    assert ui_settings.value("@one.backend") == "auto"
     ui_settings.change("@one.backend", "cloud")
     assert one.backend_choice() == "cloud"
     ui_settings.change("risk.ask_above_eur", 5)
@@ -158,7 +158,7 @@ def test_local_only_by_voice_moves_the_brain_local(monkeypatch):
     tool_set_brain_mode(mode="local")
     assert one.backend_choice() == "local"
     tool_set_brain_mode(mode="auto")
-    assert one.backend_choice() == "local_first"
+    assert one.backend_choice() == "auto"
 
 
 def test_web_read_reads_only_public_pages_and_finds_lines(monkeypatch):
